@@ -117,11 +117,15 @@ iframe { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--bg); 
   const doneSet = () => (done[branch] = done[branch] || {});
   function saveDone() { try { localStorage.setItem(DONE_KEY, JSON.stringify(done)); } catch (e) {} }
 
-  async function api(path, opt) {
-    const r = await fetch(path, opt);
-    const body = await r.json().catch(() => ({ ok: false, error: "サーバーの返事が読めません" }));
-    if (!r.ok) throw new Error(body.error || ("HTTP " + r.status));
-    return body;
+  // アプリの Rust 側（src/workbench.rs）の命令を呼ぶ
+  async function call(cmd, args) {
+    try { return await window.__TAURI__.core.invoke(cmd, args); }
+    catch (e) { throw new Error(typeof e === "string" ? e : (e && e.message) || String(e)); }
+  }
+  async function listPages() {
+    const l = await call("list_pages");
+    l.pages.sort((a, b) => (a.file === b.file ? a.index - b.index : a.file.localeCompare(b.file, "ja")));
+    return l;
   }
 
   // ---- 埋め込んだ mermaid-snap.html とのやりとり ----
@@ -258,7 +262,7 @@ iframe { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--bg); 
     busy = true;
     msg("読み込み中…");
     try {
-      const page = await api("/api/page?id=" + encodeURIComponent(id));
+      const page = await call("load_page", { id });
       current = page;
       const res = await ask("snap:load", { code: page.code, theme: page.theme || "default", scale: 1, layout: page.layout }, "snap:loaded");
       dirty = false;
@@ -288,10 +292,7 @@ iframe { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--bg); 
     msg("保存中…");
     const ex = await ask("snap:export", {}, "snap:exported");
     if (!ex.ok) { msg("保存できません：" + ex.error, "bad"); return false; }
-    const r = await api("/api/save", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: current.id, hash: current.hash, code: ex.code, png: ex.png, theme: ex.theme, layout: ex.layout })
-    });
+    const r = await call("save_page", { req: { id: current.id, hash: current.hash, code: ex.code, png: ex.png, theme: ex.theme, layout: ex.layout } });
     current = r.page;
     const p = pages.find((x) => x.id === current.id);
     if (p) { p.hasPng = true; p.linked = true; }
@@ -352,14 +353,17 @@ iframe { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--bg); 
       frame.contentWindow.postMessage({ type: redo ? "snap:redo" : "snap:undo" }, location.origin);
     }
   });
-  window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  // アプリのウィンドウを閉じるときは beforeunload が出ないので、ここで確かめる
+  window.__TAURI__.window.getCurrentWindow().onCloseRequested((e) => {
+    if (dirty && !confirm("保存していない変更があります。捨てて閉じますか？")) e.preventDefault();
+  });
 
   // 一覧を読み直す。pull やブランチの切り替えの後は、今の図も読み直す（編集中なら確かめる）
   async function reloadList(opt) {
     if (busy) return;
     const quiet = opt && opt.quiet;
     try {
-      const l = await api("/api/pages");
+      const l = await listPages();
       const changed = l.branch !== branch;
       if (quiet && !changed) return;
       applyList(l);
@@ -407,11 +411,11 @@ iframe { flex: 1; width: 100%; border: 0; min-height: 0; background: var(--bg); 
   (async () => {
     try { done = JSON.parse(localStorage.getItem(DONE_KEY) || "{}"); } catch (e) { done = {}; }
     try {
-      applyList(await api("/api/pages"));
+      applyList(await listPages());
       start();
     } catch (e) {
       $("curFile").textContent = "一覧を読めません";
-      msg(e.message + "（node serve.mjs で開いていますか？）", "bad");
+      msg(e.message, "bad");
     }
   })();
 })();
