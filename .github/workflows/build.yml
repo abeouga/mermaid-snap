@@ -20,6 +20,18 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 画面（React）を dist/ に書き出す。exe はビルドのときに dist/ を中に入れる
+      - name: Build UI
+        run: |
+          npm ci
+          npm test
+          npm run build
+
       - name: Test
         run: cargo test --locked
 
@@ -29,13 +41,14 @@ jobs:
       - name: Package
         shell: pwsh
         run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item target/release/mermaid-snap.exe dist/MermaidSnap.exe
+          # dist/ は画面のビルドが使うので、配るものは out/ にまとめる
+          New-Item -ItemType Directory out | Out-Null
+          Copy-Item target/release/mermaid-snap.exe out/MermaidSnap.exe
 
       - uses: actions/upload-artifact@v4
         with:
           name: MermaidSnap
-          path: dist/MermaidSnap.exe
+          path: out/MermaidSnap.exe
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')

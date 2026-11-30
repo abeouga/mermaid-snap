@@ -1,6 +1,6 @@
 # 同梱しているソフトウェア
 
-## Mermaid 11.4.1（`ui/mermaid.min.js`）
+## Mermaid 11.4.1（`ui/public/mermaid.min.js`）
 
 https://github.com/mermaid-js/mermaid
 

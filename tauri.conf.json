@@ -4,10 +4,13 @@
   "version": "0.1.0",
   "identifier": "io.github.abeouga.mermaidsnap",
   "build": {
-    "frontendDist": "ui"
+    "frontendDist": "dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "withGlobalTauri": true,
+    "withGlobalTauri": false,
     "windows": [],
     "security": {
       "csp": null

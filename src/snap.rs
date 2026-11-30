@@ -189,7 +189,7 @@ fn render(task: Task) {
         .manage(task)
         .invoke_handler(tauri::generate_handler![snap_job, snap_done])
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "snap", WebviewUrl::App("mermaid-snap.html#job".into()))
+            WebviewWindowBuilder::new(app, "snap", WebviewUrl::App("index.html#job".into()))
                 .title("Mermaid Snap")
                 .inner_size(1200.0, 900.0)
                 .visible(false)
