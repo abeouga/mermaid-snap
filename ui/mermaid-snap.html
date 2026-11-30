@@ -1752,8 +1752,8 @@ main.collapsed .expand:hover { color: var(--accent); }
     return;
   }
   init();
-  // snap.mjs（CLI）から呼ばれたときは、図を書き出して結果を返すだけにする
-  if (location.hash.startsWith("#job=")) { runJob(decodeURIComponent(location.hash.slice(5))); return; }
+  // アプリの CLI（mermaid-snap snap）から開かれたときは、図を書き出して結果を返すだけにする
+  if (location.hash === "#job" && window.__TAURI__) { runJob(); return; }
   if (EMBED) { startEmbed(); return; }
   render();
   startSharing();
@@ -1805,13 +1805,11 @@ main.collapsed .expand:hover { color: var(--accent); }
     notifyParent("snap:ready");
   }
 
-  function runJob(jobUrl) {
-    const box = document.createElement("pre");
-    box.id = "snap-result";
-    box.hidden = true;
-    document.body.appendChild(box);
-    const done = (obj) => { box.textContent = btoa(unescape(encodeURIComponent(JSON.stringify(obj)))); };
-    window.__snapJob = async (job) => {
+  // 仕事（コード・テーマ・画質）を Rust 側（src/snap.rs）から受け取り、描いた結果を返す
+  function runJob() {
+    const { invoke } = window.__TAURI__.core;
+    const done = (obj) => invoke("snap_done", { result: obj });
+    const run = async (job) => {
       try {
         if (job.theme) {
           if (![...$("theme").options].some((o) => o.value === job.theme)) return done({ ok: false, error: "テーマ名が違います: " + job.theme });
@@ -1835,10 +1833,7 @@ main.collapsed .expand:hover { color: var(--accent); }
         done({ ok: false, error: String((e && e.message) || e) });
       }
     };
-    const tag = document.createElement("script");
-    tag.src = jobUrl;
-    tag.onerror = () => done({ ok: false, error: "ジョブファイルを読み込めませんでした" });
-    document.head.appendChild(tag);
+    invoke("snap_job").then(run, (e) => done({ ok: false, error: "仕事を受け取れませんでした: " + e }));
   }
 
   // ---- 共有（claude.ai のアーティファクト上でだけ動く。HTML単体ではこの端末のみ） ----

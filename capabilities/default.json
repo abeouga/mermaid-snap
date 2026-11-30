@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "ワークベンチと CLI の画面に要る権限",
+  "windows": ["workbench", "snap"],
+  "permissions": ["core:default", "core:window:allow-destroy"]
+}

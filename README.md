@@ -4,33 +4,28 @@ kusakari-document（GitHub の abeouga/kusakari-usecase）の `.md` にある Me
 
 ## 別の PC で動かすまで
 
-### 1. Node.js を入れる（初めての PC だけ）
+### 1. exe を落とす
 
-https://nodejs.org/ja から LTS 版を入れます。npm のインストールは要りません。
-入っているかは、PowerShell で次を実行すると分かります。v18 以上と表示されれば足ります。
+GitHub の abeouga/mermaid-snap の Releases から `MermaidSnap.exe` を落とします。
+Node.js などを入れる必要はありません（画面は Windows に入っている WebView2 で描きます）。
 
-```powershell
-node -v
-```
-
-### 2. 2 つのリポジトリを同じ場所に clone する
+### 2. 図のリポジトリを clone し、exe を隣に置く
 
 ```
 （どこでもよいフォルダー。たとえばデスクトップ）
-├─ mermaid-snap\        ← git clone https://github.com/abeouga/mermaid-snap.git
+├─ MermaidSnap.exe
 └─ kusakari-usecase\    ← git clone https://github.com/abeouga/kusakari-usecase.git
 ```
 
 - 図のリポジトリのフォルダー名は `kusakari-usecase`（clone したままの名前）、`kusakari_document`、`kusakari-document` のどれでも見つけます。
+- exe と同じフォルダーか、exe のフォルダーの 1 つ上にあれば見つけます。
 
 ### 3. 起動する
 
-`mermaid-snap` の中の **`start-workbench.cmd` をダブルクリック**します。
-黒い画面にリポジトリの場所が出て、ブラウザーでワークベンチが開きます。
+**`MermaidSnap.exe` をダブルクリック**すると、ワークベンチのウィンドウが開きます。
 
-- 黒い画面は、使っている間は閉じないでください。閉じるとワークベンチが止まります。
-- リポジトリが隣に無いときは、そのフォルダーを `start-workbench.cmd` の上にドラッグ＆ドロップすると、そのリポジトリで起動します。
-- ブラウザーが開かないときは、`http://127.0.0.1:8765/workbench.html` を自分で開きます。
+- リポジトリが隣に無いときは、フォルダーを選ぶ画面が出ます。選んだフォルダーは覚えておき、次からはそれを開きます。
+- 別のリポジトリを開くときは、そのフォルダーを `MermaidSnap.exe` の上にドラッグ＆ドロップします。
 
 ## 使い方
 
@@ -53,26 +48,40 @@ Ctrl+Z で 1 つ戻し、Ctrl+Y でやり直します。線や表の移動も、
 - **手で直した線や位置は、コードを変えると消えます。** 先にコードを直して保存し、そのあと線や位置を直して、もう一度保存します。
 - 手で直した線や位置は、保存した PNG の中に入れてあります。別の PC で開いても、PNG があれば戻ります。
 - ワークベンチを開いた後に、pull やブランチの切り替えで `.md` が変わると、上書きしないよう保存を断ります。「↻ 読み直す」を押してから直してください。
-- ワークベンチは、この PC の中（127.0.0.1）からしか開けません。ほかの PC やスマートフォンからは開けません。
 
 ## 困ったとき
 
 | 出たもの | すること |
 | --- | --- |
-| `Node.js が見つかりません` | 手順 1 の Node.js を入れ、黒い画面を開き直す |
-| `リポジトリのフォルダーが見つかりません` | 手順 2 のとおり隣に clone するか、リポジトリのフォルダーを `start-workbench.cmd` にドラッグする |
-| `ポート 8765 はほかのプログラムが使っています` | もう 1 つ起動していないか確かめる。別の番号で動かすなら PowerShell で `node serve.mjs --open --port 8766` |
+| `リポジトリのフォルダーが見つかりません` | ドラッグ＆ドロップしたものがフォルダーか確かめる |
+| ウィンドウが真っ白のまま | WebView2 が入っていない古い Windows です。Microsoft の「WebView2 Runtime」を入れる |
 | 図の文字が PC の字体になる | ネットにつながっていないと、日本語のフォント（Noto Sans JP）を読めません。図はそのまま使えます |
+
+## コマンドで図を書き出す
+
+同じ exe に `snap` を付けると、Mermaid のコードを PNG・SVG にします（`MermaidSnap.exe snap --help`）。
+
+```powershell
+.\MermaidSnap.exe snap 構成図.png 構成図.mmd
+```
+
+## 自分でビルドする
+
+Rust（rustup の stable）を入れ、このリポジトリで次を実行すると、`target\release\mermaid-snap.exe` ができます。
+`v` で始まるタグを push すると、GitHub Actions がビルドして Releases に `MermaidSnap.exe` を置きます。
+
+```powershell
+cargo build --release
+```
 
 ## フォルダーの中身
 
 | ファイル | 役割 |
 | --- | --- |
-| `start-workbench.cmd` | ダブルクリックで起動する入口 |
-| `serve.mjs` | ワークベンチのサーバー。リポジトリの `.md` と PNG を読み書きする |
-| `workbench.html` | ワークベンチの画面（左に図の一覧、右に編集画面） |
-| `mermaid-snap.html` | 図の編集画面。単体でブラウザーで開いても使える（PNG のコピー・保存） |
-| `mermaid.min.js` | Mermaid 本体（11.4.1） |
-| `snap.mjs` | コマンドで図を PNG・SVG にする道具（`node snap.mjs --help`） |
+| `src/` | アプリの Rust の部分。`workbench.rs`（`.md` と PNG の読み書き）、`snap.rs`（コマンドでの書き出し）、`markdown.rs`（`.md` の中の図の取り出し）、`embed.rs`（画像へのコードの埋め込み） |
+| `ui/workbench.html` | ワークベンチの画面（左に図の一覧、右に編集画面） |
+| `ui/mermaid-snap.html` | 図の編集画面。単体でブラウザーで開いても使える（PNG のコピー・保存） |
+| `ui/mermaid.min.js` | Mermaid 本体（11.4.1） |
+| `tauri.conf.json`・`capabilities/`・`icons/`・`app.manifest` | アプリの設定（Tauri） |
 | `CLAUDE.md` | Claude 向けの詳しい説明 |
 | `THIRD_PARTY_NOTICES.md` | 同梱している Mermaid のライセンス（MIT License） |

@@ -1,30 +1,34 @@
 # mermaid-snap の使い方（Claude 向け）
 
-Mermaid のコードを、白背景の SVG / PNG の画像にする道具。`npm install` は要らない。
+Mermaid のコードを、白背景の SVG / PNG の画像にする道具。Tauri（Rust ＋ WebView2）の exe 1 つで、ワークベンチ（画面）と CLI の両方を持つ。Node.js は要らない。
 
 | ファイル | 役割 |
 | --- | --- |
-| `mermaid-snap.html` | 描画の本体。ブラウザーで開くとエディターになる（左にコード、右に図。PNG のコピー・保存、SVG の保存） |
-| `snap.mjs` | コマンドで画像を書き出す CLI。PC の Chrome（なければ Edge）を画面なしで起動し、`mermaid-snap.html` で描く |
-| `mermaid.min.js` | Mermaid の本体（11.4.1） |
-| `workbench.html` | リポジトリの図を 1 つずつページにして、編集・保存・次へと進める画面。右に `mermaid-snap.html?embed` を埋め込む |
-| `serve.mjs` | `workbench.html` 用のローカルサーバー。リポジトリの `.md` を読み、図のコードと PNG を書き戻す |
+| `ui/mermaid-snap.html` | 描画の本体。ブラウザーで開くとエディターになる（左にコード、右に図。PNG のコピー・保存、SVG の保存） |
+| `ui/mermaid.min.js` | Mermaid の本体（11.4.1） |
+| `ui/workbench.html` | リポジトリの図を 1 つずつページにして、編集・保存・次へと進める画面。右に `mermaid-snap.html?embed` を埋め込む。Rust の命令を `window.__TAURI__.core.invoke` で呼ぶ |
+| `src/main.rs` | 入口。引数が `snap` で始まれば CLI、そうでなければワークベンチ |
+| `src/workbench.rs` | ワークベンチの命令（`list_pages`・`load_page`・`save_page`）。リポジトリの `.md` を読み、図のコードと PNG を書き戻す |
+| `src/snap.rs` | CLI。見えないウィンドウ（WebView2）で `mermaid-snap.html#job` を開いて描き、`snap_job`・`snap_done` の命令で仕事と結果をやりとりする |
+| `src/markdown.rs`・`src/embed.rs` | `.md` の中の図の取り出しと書き戻し、PNG（iTXt）・SVG（metadata）へのコードの埋め込み |
+| `app.manifest` | `consoleAllocationPolicy=detached`。exe はコンソールのアプリとして作り（PowerShell が CLI の終わりを待ち、終了コードを受け取れるように）、ダブルクリックでは黒い画面を出さない。効かない古い Windows では `main.rs` が自分だけの黒い画面を閉じる |
 
-これらは同じフォルダーに置いたまま使う。`mermaid.min.js` と `snap.mjs` の中身は変えない。`mermaid-snap.html` は、ユーザーが頼んだ機能を足すときだけ直す（2026-11-25 に「線を描く」と、ワークベンチから操作される口を足した）。
+画面のファイル（`ui/`）は exe に入る（`tauri.conf.json` の `frontendDist`）。`ui/` を直したら `cargo build --release` し直す。テストは `cargo test`。`mermaid.min.js` の中身は変えない。`mermaid-snap.html` は、ユーザーが頼んだ機能を足すときだけ直す（2026-11-25 に「線を描く」と、ワークベンチから操作される口を足した）。
 
 ## ワークベンチ（リポジトリの図を順に直す）
 
 ```
-node serve.mjs [リポジトリのフォルダー] [--port 8765] [--open]
+mermaid-snap.exe [リポジトリのフォルダー]
 ```
 
-- 人向けの手順書は `README.md`。ほかの PC では `start-workbench.cmd` をダブルクリックするだけで起動し、ブラウザーで開く（`--open`）。
-- リポジトリを省くと、このフォルダーの隣の `kusakari_document`・`kusakari-usecase`（clone したままの名前）・`kusakari-document` の順に探す。`http://127.0.0.1:8765/workbench.html` を開く。127.0.0.1 だけで待ち受ける。
+- 人向けの手順書は `README.md`。ほかの PC では Releases の `MermaidSnap.exe` をダブルクリックするだけで、ワークベンチのウィンドウが開く。
+- リポジトリを省くと、exe と同じフォルダーと、exe のフォルダーの 1 つ上で、`kusakari_document`・`kusakari-usecase`（clone したままの名前）・`kusakari-document` の順に探す。無ければ前に開いたフォルダー（`%APPDATA%\io.github.abeouga.mermaidsnap\last-repo.txt`）、それも無ければフォルダーを選ぶ画面を出す。
+- サーバーは立てない（ポートを使わない）。保存していない変更があるままウィンドウを閉じようとすると確かめる。
 - `.` で始まるフォルダーと `node_modules` 以外のすべての `.md` から ```` ```mermaid ```` を拾い、1 つの図を 1 ページにする（ページの ID は `<.md のパス>#<何番目の図か>`）。左の一覧はフォルダー → ファイル → 図で、名前はその段の名前だけ（パスや `.md` は書かない）。図が 1 つだけのファイルは段を作らずにファイル名の行で図を開き、中身がファイル 1 つだけのフォルダーも段を作らない（中身がフォルダー 1 つだけのときは、どこのフォルダーか分かるよう段を残す）。一覧の上は検索欄だけ（ファイル名・見出しで絞り込む）。一覧の「◀ 折りたたむ」で、一覧を左の細い帯に畳む（帯を押すと開く。この端末に覚える）。印は ✓（この回で保存した。ブランチごとにこの端末に覚える）、▣（PNG あり）、○（PNG なし）、●（保存していない変更）。
 - 「保存して次へ」（Ctrl+Enter）、「保存」（Ctrl+S）、「前へ」（Ctrl+Shift+Enter）、「保存せず次へ」。絞り込んでいるときは、絞り込んだ中で次へ進む。保存していない変更があるまま移ろうとすると確かめる。
 - 保存では、図のコードが変わっていればその ```` ```mermaid ```` の中だけを書き換え、PNG（画質は等倍、テーマは default）を書く。PNG の場所は、図の閉じの後の最初の行が `![...](...png)` ならそこ。無ければ `<.md のフォルダー>/images/<.md の名前>-<番号>.png` に作り、図の下に画像の行を足す（kusakari-sequence スキルの名前の付け方と同じ）。改行コード・BOM はそのまま残す。commit はしない。
-- 開いた後に `.md` が変わっていたら（ブランチの切り替えなど）、保存を断る（409）。「↻ 読み直す」で一覧と今の図を読み直してから保存する。ブラウザーに戻ってきたときにブランチが変わっていれば、編集中でなければ自動で読み直す。アドレスの `#<ページの ID>` を変えると、その図を開く。
-- PNG には、元のコード（`mermaid-snap-source`、`snap.mjs --extract` で取り出せる）と、手で直した線・位置・中央ぞろえ（`mermaid-snap-layout`、`{ theme, layout }` の JSON）を iTXt で入れる。次に開いたとき、PNG のコードと `.md` のコードが同じなら、手直しを戻す。違えば戻さず、上に知らせを出す。
+- 開いた後に `.md` が変わっていたら（ブランチの切り替えなど）、保存を断る。「↻ 読み直す」で一覧と今の図を読み直してから保存する。ウィンドウに戻ってきたときにブランチが変わっていれば、編集中でなければ自動で読み直す。アドレスの `#<ページの ID>` を変えると、その図を開く。
+- PNG には、元のコード（`mermaid-snap-source`、`mermaid-snap snap --extract` で取り出せる）と、手で直した線・位置・中央ぞろえ（`mermaid-snap-layout`、`{ theme, layout }` の JSON）を iTXt で入れる。次に開いたとき、PNG のコードと `.md` のコードが同じなら、手直しを戻す。違えば戻さず、上に知らせを出す。
 - 手直しは今までどおりコードと結び付いているので、コードを変えると手直しは消える。コードを固めて保存してから手直しをし、もう一度保存する。
 
 ## 選んだ文字の中央ぞろえ（エディターだけ）
@@ -35,7 +39,7 @@ node serve.mjs [リポジトリのフォルダー] [--port 8765] [--open]
 - 「中央ぞろえ」を押すと、選んだ文字だけを、入っている箱（箱が無ければ namespace の囲み）の中央にそろえる。選んだ文字が全部中央ぞろえなら、ボタンは「中央ぞろえを解除」になり、元のそろえに戻す。2 行の名前（`["日本語名<br>英語名"]`）は 1 つの文字なので、2 行とも中央にそろう。
 - Mermaid には文字を中央にそろえる設定が無いので、描いた SVG の文字を中央寄せ（`text-anchor: middle`）に書き換えている。書き出す PNG・SVG にもそのまま出る。
 - そろえた文字は、描いた線と同じく、コードとテーマが同じ図にだけこの端末に保存し、Ctrl+Z／Ctrl+Y の履歴にも入る。文字には図の中の順番で名前（`text:37` など）を付けている。
-- `snap.mjs`（CLI）では使えない。CLI で中央ぞろえの PNG を作るときは、kusakari-class-diagram スキルの `scripts/render.py` を使う。
+- CLI（`mermaid-snap snap`）では使えない。CLI で中央ぞろえの PNG を作るときは、kusakari-class-diagram スキルの `scripts/render.py` を使う。
 - 上部の「この端末のみ」（共有の状態）と、題名の横の説明の文字は、ユーザーの希望で出さない（共有の状態の表示は `hidden` にしてある）。
 
 ## 線を手で描く（エディターだけ）
@@ -53,30 +57,31 @@ node serve.mjs [リポジトリのフォルダー] [--port 8765] [--open]
 - 表を動かしたあとに線を描くと、動かした後の表につなぐ。描いた線・動かした表・枠は、図の範囲（viewBox）に収まるよう範囲を広げ、その時点で「全体表示」をやめて今の倍率に固定する（範囲が広がるたびに表示が縮まないように）。
 - コード欄は、最初は折りたたんでおく（左の「▶ コード」で開く）。単体で開いたときだけ、開いた・閉じたをこの端末に覚える（保存の項目は `codeOpen`。前の版の `collapsed` は、開いたままでも保存していたので読まない）。ワークベンチでは毎回折りたたんだ状態で始まる。
 - 「全体表示」は、表示欄の幅に入る大きさ（元の大きさより大きくはしない）を、SVG の幅に px で入れる（`applyZoom`）。Mermaid の `width="100%"` のままにすると、包む `#out`（`margin: auto`）と互いの幅を待って決まらず、ブラウザーの既定の 300px になる。表示欄の大きさが変わったら ResizeObserver で合わせ直す。
-- `snap.mjs`（CLI）は別のブラウザーで描くので、手で描いた線は入らない。手で描いた PNG は、エディターの「PNG保存」で作る。
-- `file://` で開くと、アプリ内のブラウザーでは画面の写しになり操作できないことがある。そのときは、このフォルダーで `python -m http.server 8765 --bind 127.0.0.1` を動かし、`http://127.0.0.1:8765/mermaid-snap.html` を開く。
+- CLI（`mermaid-snap snap`）はコードだけから描くので、手で描いた線は入らない。手で描いた PNG は、エディターの「PNG保存」で作る。
+- `file://` で開くと、アプリ内のブラウザーでは画面の写しになり操作できないことがある。そのときは、`ui` フォルダーで `python -m http.server 8765 --bind 127.0.0.1` を動かし、`http://127.0.0.1:8765/mermaid-snap.html` を開く。
 
 ## コマンド
 
 ```
-node snap.mjs <出力.svg か .png> <入力> [--theme default|neutral|forest|base] [--scale 1〜8] [--transparent]
-node snap.mjs --extract <図.svg か .png>
+mermaid-snap.exe snap <出力.svg か .png> [入力] [--theme default|neutral|forest|base] [--scale 1〜8] [--transparent]
+mermaid-snap.exe snap --extract <図.svg か .png>
 ```
 
 - 出力の形式は拡張子で決まる。PNG の `--scale` は既定で 2。
 - 書き出した画像には、元の Mermaid のコードが埋め込まれる（SVG は `<metadata id="mermaid-snap-source">`、PNG は `iTXt` チャンク）。`--extract` で取り出せ、画像を入力に渡すと埋め込んだコードから描き直す。
 - 終了コード：0 成功、1 Mermaid の書き間違い（行と場所が標準エラーに出る）、2 そのほかのエラー。
-- ブラウザーが見つからないときは、環境変数 `CHROME_PATH` に `chrome.exe` か `msedge.exe` の場所を入れる。
+- 描くのは exe の中の見えないウィンドウ（WebView2）で、Chrome・Edge は探さない。WebView2 のデータは、開いているワークベンチと分けて `%TEMP%\mermaid-snap-cli` に置く。
+- 入力を省くと標準入力から読む。1 回に約 1 秒。
 - エディターは Google Fonts（Noto Sans JP、JetBrains Mono）を読み込む。ネットにつながっていないと、日本語のフォントが PC のものに変わることがある。
 
 ## .md の図を画像にするときは、Mermaid のコードだけを渡す
 
-`snap.mjs` に `.md` を渡すと、最初の ```` ```mermaid ```` ブロックしか使わない。kusakari の図のファイルのように 1 つの `.md` に図が複数あると、2 つ目からは画像にならない。
+CLI に `.md` を渡すと、最初の ```` ```mermaid ```` ブロックしか使わない。kusakari の図のファイルのように 1 つの `.md` に図が複数あると、2 つ目からは画像にならない。
 
 そのため、**`.md` をそのまま渡さない。** ブロックを 1 つずつ `.mmd` に書き出し、1 ファイルずつ渡す。
 
 1. `.md` から ```` ```mermaid ```` 〜 ```` ``` ```` の中身を順に取り出し、`<名前>-1.mmd`、`<名前>-2.mmd`… として一時フォルダー（Claude なら scratchpad）に保存する。改行は LF にそろえる。
-2. それぞれを `node snap.mjs <出力> <名前>-<番号>.mmd` で書き出す。
+2. それぞれを `mermaid-snap.exe snap <出力> <名前>-<番号>.mmd` で書き出す。
 3. 書き出した枚数が、`.md` の中の図の数と同じかを確かめる。
 
 Git Bash で 1. を行う例（`<md>` と `<出力の名前>` を置き換える）：
@@ -92,8 +97,8 @@ console.log(`${blocks.length} 個の図を書き出した`);
 EOF
 ```
 
-## 確かめたこと（2026-11-24）
+## 確かめたこと（2026-11-30、Tauri の exe で）
 
-- kusakari_document の `EC-B02_ログアウトする.md` で、SVG（約 1.5 秒）と、その SVG からの PNG（`--scale 1`）を書き出せた。`--extract` で PNG からコードを取り出せた。
-- 書き間違いのコードを渡すと、終了コード 1 と、行と場所つきのエラーが出た。
-- `.md` を渡したときは、2 つある図のうち最初の 1 つだけが画像になった（上の手順が要る理由）。
+- CLI で PNG・SVG を書き出せた（1 回約 1 秒）。`--extract` でコードを取り出せ、PNG・SVG を入力に渡すと埋め込んだコードから描き直せた。
+- 書き間違いのコードを標準入力で渡すと、終了コード 1 と、行と場所つきのエラーが出た。Git Bash と PowerShell のどちらからでも、終わるのを待って終了コードを受け取れた。
+- ワークベンチで、図が 2 つある `.md` を開き、「保存して次へ」で `.md` に画像の行を足し、`images/<名前>-1.png` にコード入りの PNG を書けた。ダブルクリックで開いたときに黒い画面は出なかった。
