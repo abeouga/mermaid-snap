@@ -14,7 +14,7 @@ Node.js などを入れる必要はありません（画面は Windows に入っ
 ```
 （どこでもよいフォルダー。たとえばデスクトップ）
 ├─ MermaidSnap.exe
-└─ kusakari-usecase    ← git clone https://github.com/abeouga/kusakari-usecase.git
+└─ kusakari-usecase\    ← git clone https://github.com/abeouga/kusakari-usecase.git
 ```
 
 - 図のリポジトリのフォルダー名は `kusakari-usecase`（clone したままの名前）、`kusakari_document`、`kusakari-document` のどれでも見つけます。
@@ -48,7 +48,6 @@ Ctrl+Z で 1 つ戻し、Ctrl+Y でやり直します。線や表の移動も、
 - **手で直した線や位置は、コードを変えると消えます。** 先にコードを直して保存し、そのあと線や位置を直して、もう一度保存します。
 - 手で直した線や位置は、保存した PNG の中に入れてあります。別の PC で開いても、PNG があれば戻ります。
 - ワークベンチを開いた後に、pull やブランチの切り替えで `.md` が変わると、上書きしないよう保存を断ります。「↻ 読み直す」を押してから直してください。
-- ワークベンチは、この PC の中（127.0.0.1）からしか開けません。ほかの PC やスマートフォンからは開けません。
 
 ## 困ったとき
 
@@ -63,7 +62,7 @@ Ctrl+Z で 1 つ戻し、Ctrl+Y でやり直します。線や表の移動も、
 同じ exe に `snap` を付けると、Mermaid のコードを PNG・SVG にします（`MermaidSnap.exe snap --help`）。
 
 ```powershell
-.MermaidSnap.exe snap 構成図.png 構成図.mmd
+.\MermaidSnap.exe snap 構成図.png 構成図.mmd
 ```
 
 ## 自分でビルドする
