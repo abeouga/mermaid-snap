@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ancestorKeys, buildTree, filterPages } from "./tree";
+import { ancestorKeys, buildTree, filterPages, isUnder } from "./tree";
 import type { PageSummary } from "../tauri";
 
 const page = (file: string, index: number, count: number, heading = ""): PageSummary => ({
@@ -42,6 +42,13 @@ describe("図の一覧の木", () => {
   it("今の図を含む段の key を返す", () => {
     expect(ancestorKeys(rows, "ユースケース/EC/ログイン.md#2")).toEqual(["d:ユースケース/", "d:ユースケース/EC/", "f:ユースケース/EC/ログイン.md"]);
     expect(ancestorKeys(rows, "README.md#1")).toEqual([]);
+  });
+
+  it("最初に開く図から外すフォルダーの中かを見る", () => {
+    expect(isUnder("アーカイブ/古い.md", ["アーカイブ"])).toBe(true);
+    expect(isUnder("ユースケース/EC/ログイン.md", ["ユースケース/EC/"])).toBe(true);
+    expect(isUnder("アーカイブ2/a.md", ["アーカイブ"])).toBe(false);
+    expect(isUnder("README.md", [""])).toBe(false);
   });
 
   it("ファイル名と見出しで絞り込む", () => {

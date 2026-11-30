@@ -1,4 +1,4 @@
-// リポジトリを開かずに、図だけを編集する画面。コードと設定はこの端末に覚える。
+// フォルダーを開いていないときに、図だけを編集する画面。コードと設定はこの端末に覚える。
 import { useEffect, useRef } from "react";
 import { DEFAULT_SETTINGS, Editor, type EditorHandle, type EditorSettings } from "./Editor";
 import { KEYS, readJson, writeJson } from "../storage";
@@ -16,7 +16,7 @@ interface Saved extends Partial<EditorSettings> {
   codeOpen?: boolean;
 }
 
-export function StandaloneEditor() {
+export function StandaloneEditor({ title }: { title?: string }) {
   const editorRef = useRef<EditorHandle>(null);
   const saved = useRef(readJson<Saved>(KEYS.editor, {})).current;
   const initialSettings: EditorSettings = {
@@ -40,7 +40,7 @@ export function StandaloneEditor() {
   return (
     <Editor
       ref={editorRef}
-      title="Mermaid Snap"
+      title={title}
       initialSettings={initialSettings}
       initialCodeOpen={codeOpen.current}
       onDirty={() => store()}

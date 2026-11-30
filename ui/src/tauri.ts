@@ -2,8 +2,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { Layout } from "./editor/engine";
 
-export type AppMode = "workbench" | "editor";
-
 export interface PageSummary {
   id: string;
   file: string;
@@ -15,9 +13,16 @@ export interface PageSummary {
 }
 
 export interface PageList {
+  /** 開いたフォルダーの場所と名前 */
   repo: string;
+  name: string;
+  /** git のブランチ（git のフォルダーでなければ空） */
   branch: string;
   pages: PageSummary[];
+  /** 最初に開く図から外すフォルダー（.mermaid-snap.json の skipFirst） */
+  skipFirst: string[];
+  /** .mermaid-snap.json が読めなかったときの知らせ */
+  configError: string | null;
 }
 
 export interface PageDetail extends PageSummary {
@@ -56,12 +61,26 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
   }
 }
 
-export const appMode = () => call<AppMode>("app_mode");
-
-export async function listPages(): Promise<PageList> {
-  const l = await call<PageList>("list_pages");
+function sorted(l: PageList): PageList {
   l.pages.sort((a, b) => (a.file === b.file ? a.index - b.index : a.file.localeCompare(b.file, "ja")));
   return l;
+}
+
+/** 開いているフォルダーの図の一覧。開いていなければ null */
+export async function listPages(): Promise<PageList | null> {
+  const l = await call<PageList | null>("list_pages");
+  return l && sorted(l);
+}
+
+/** フォルダーを選ぶ画面を出して開く。やめたら null */
+export async function chooseFolder(): Promise<PageList | null> {
+  const l = await call<PageList | null>("choose_folder");
+  return l && sorted(l);
+}
+
+/** ドラッグ＆ドロップしたフォルダーを開く */
+export async function openFolder(path: string): Promise<PageList> {
+  return sorted(await call<PageList>("open_folder", { path }));
 }
 
 export const loadPage = (id: string) => call<PageDetail>("load_page", { id });

@@ -144,8 +144,8 @@ pub fn blocks(lines: &[String]) -> Vec<Block> {
 }
 
 /// 図の PNG の場所を決める。画像の行がその図の PNG を指していればそこ、
-/// 無ければ `<.md のフォルダー>/images/<.md の名前>-<番号>.png`。
-pub fn png_place(md_abs: &Path, block: &Block, index: usize) -> PngPlace {
+/// 無ければ new_rel（.md のフォルダーから見たパス。フォルダーの設定で決める）。
+pub fn png_place(md_abs: &Path, block: &Block, new_rel: &str) -> PngPlace {
     let dir = md_abs.parent().unwrap_or(Path::new("."));
     if let Some(img) = &block.img {
         let is_png = img.path.to_lowercase().ends_with(".png");
@@ -156,9 +156,8 @@ pub fn png_place(md_abs: &Path, block: &Block, index: usize) -> PngPlace {
             return PngPlace { abs, linked: true, rel: String::new() };
         }
     }
-    let stem = md_abs.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = format!("{}-{}.png", stem, index + 1);
-    PngPlace { abs: dir.join("images").join(&name), linked: false, rel: format!("images/{name}") }
+    let abs = std::path::absolute(dir.join(new_rel)).unwrap_or_default();
+    PngPlace { abs, linked: false, rel: new_rel.to_string() }
 }
 
 /// 画像の行に書かれた `%E5%9B%B3` のような文字を元に戻す。

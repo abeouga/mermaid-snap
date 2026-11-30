@@ -1,22 +1,26 @@
-// ワークベンチ：リポジトリの .md にある図を 1 つずつ開き、直して「保存して次へ」で書き戻す。
+// ワークベンチ：開いたフォルダーの .md にある図を 1 つずつ開き、直して「保存して次へ」で書き戻す。
+// フォルダーは「フォルダーを開く」か、ウィンドウへのドラッグ＆ドロップで開く・切り替える。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Editor, type EditorHandle } from "../editor/Editor";
+import { StandaloneEditor } from "../editor/StandaloneEditor";
 import { PageTree } from "./PageTree";
-import { ancestorKeys, buildTree, filterPages, topDir } from "./tree";
-import { listPages, loadPage, savePage, type PageDetail, type PageList } from "../tauri";
+import { ancestorKeys, buildTree, filterPages, isUnder } from "./tree";
+import { chooseFolder, listPages, loadPage, openFolder, savePage, type PageDetail, type PageList } from "../tauri";
 import { KEYS, readJson, readText, writeJson, writeText } from "../storage";
 
 type Msg = { text: string; cls: "" | "ok" | "bad" | "warn" };
-/** ブランチごとに、この回で保存した図の ID と時刻 */
+/** 「フォルダー\nブランチ」ごとに、この回で保存した図の ID と時刻 */
 type Done = Record<string, Record<string, number>>;
 
 const TITLE = "Mermaid Snap ワークベンチ";
+const doneKey = (l: PageList | null) => (l ? `${l.repo}\n${l.branch}` : "");
 
 export function Workbench() {
   const editorRef = useRef<EditorHandle>(null);
-  const [list, setList] = useState<PageList | null>(null);
-  const [listError, setListError] = useState(false);
+  /** undefined：読み込み中、null：フォルダーを開いていない */
+  const [list, setList] = useState<PageList | null | undefined>(undefined);
   const [current, setCurrent] = useState<PageDetail | null>(null);
   const [dirty, setDirtyState] = useState(false);
   const [msg, setMsgState] = useState<Msg>({ text: "", cls: "" });
@@ -25,16 +29,16 @@ export function Workbench() {
   const [sideClosed, setSideClosed] = useState(() => readText(KEYS.sideClosed) === "1");
   const [done, setDone] = useState<Done>(() => readJson<Done>(KEYS.done, {}));
   const [openKeys, setOpenKeys] = useState<Set<string>>(() => new Set());
+  const [dropping, setDropping] = useState(false);
 
   const pages = list?.pages ?? [];
-  const branch = list?.branch ?? "";
   const visible = useMemo(() => filterPages(pages, query), [pages, query]);
   const rows = useMemo(() => buildTree(visible), [visible]);
-  const savedHere = done[branch] ?? {};
+  const savedHere = done[doneKey(list ?? null)] ?? {};
 
-  // 非同期の処理やキー操作から、いつも最新の値を読めるようにする
-  const s = useRef({ list, current, dirty, visible, busy: false, branch });
-  s.current = { ...s.current, list, current, dirty, visible, branch };
+  // 非同期の処理やキー操作・ドロップから、いつも最新の値を読めるようにする
+  const s = useRef({ list: list ?? null, current, dirty, visible, busy: false });
+  s.current = { ...s.current, list: list ?? null, current, dirty, visible };
 
   const setMsg = (text: string, cls: Msg["cls"] = "") => setMsgState({ text, cls });
   function setDirty(on: boolean) {
@@ -59,6 +63,8 @@ export function Workbench() {
       const page = await loadPage(id);
       s.current.current = page;
       setCurrent(page);
+      // フォルダーを開いていない状態から開いたときは、編集画面ができるまで待つ
+      for (let i = 0; !editorRef.current && i < 100; i++) await new Promise((r) => requestAnimationFrame(r));
       const ok = await editorRef.current!.load(page.code, { theme: page.theme || "default", scale: 1 }, page.layout);
       setDirty(false);
       const n: string[] = [];
@@ -66,12 +72,44 @@ export function Workbench() {
       if (page.hasPng && !page.layout && !page.layoutStale) n.push("この PNG には手直しの情報が入っていません（ワークベンチより前に作った PNG）。保存すると今の図で書き直します。");
       if (!page.linked) n.push("この図の下にはまだ画像がありません。保存すると .md の図の下に画像の行を足します。");
       setNotes(n);
-      writeText(KEYS.last, id);
+      const repo = s.current.list?.repo;
+      if (repo) writeJson(KEYS.last, { ...readJson<Record<string, string>>(KEYS.last, {}), [repo]: id });
       setMsg(ok ? "" : "Mermaid の書き間違いがあります", ok ? "" : "bad");
     } catch (e) {
       setMsg((e as Error).message, "bad");
     } finally {
       s.current.busy = false;
+    }
+  }
+
+  /** フォルダーを開いたとき：一覧を入れ替え、前に開いた図（無ければ skipFirst 以外の最初の図）を開く */
+  async function showFolder(l: PageList | null) {
+    s.current.list = l;
+    s.current.current = null;
+    setList(l);
+    setCurrent(null);
+    setNotes([]);
+    setQuery("");
+    setOpenKeys(new Set());
+    setDirty(false);
+    if (!l) return;
+    if (l.configError) setMsg(l.configError, "warn");
+    else setMsg("");
+    const want = readJson<Record<string, string>>(KEYS.last, {})[l.repo];
+    const first = l.pages.find((p) => p.id === want) ?? l.pages.find((p) => !isUnder(p.file, l.skipFirst)) ?? l.pages[0];
+    if (first) await open(first.id, true);
+    if (l.configError) setMsg(l.configError, "warn");
+  }
+
+  /** 「フォルダーを開く」かドロップで、フォルダーを切り替える */
+  async function switchFolder(pick: () => Promise<PageList | null>) {
+    if (s.current.busy) return;
+    if (s.current.dirty && !confirm("保存していない変更があります。捨ててほかのフォルダーを開きますか？")) return;
+    try {
+      const l = await pick();
+      if (l) await showFolder(l);
+    } catch (e) {
+      setMsg((e as Error).message, "bad");
     }
   }
 
@@ -89,8 +127,9 @@ export function Workbench() {
     s.current.current = r.page;
     setCurrent(r.page);
     setList((l) => l && { ...l, pages: l.pages.map((p) => (p.id === r.page.id ? { ...p, hasPng: true, linked: true } : p)) });
+    const key = doneKey(s.current.list);
     setDone((d) => {
-      const next = { ...d, [s.current.branch]: { ...(d[s.current.branch] ?? {}), [r.page.id]: Date.now() } };
+      const next = { ...d, [key]: { ...(d[key] ?? {}), [r.page.id]: Date.now() } };
       writeJson(KEYS.done, next);
       return next;
     });
@@ -123,10 +162,11 @@ export function Workbench() {
 
   /** 一覧を読み直す。pull やブランチの切り替えの後は、今の図も読み直す（編集中なら知らせるだけ） */
   async function reloadList(quiet = false) {
-    if (s.current.busy) return;
+    if (s.current.busy || !s.current.list) return;
     try {
       const l = await listPages();
-      const changed = l.branch !== s.current.branch;
+      if (!l) return;
+      const changed = l.branch !== s.current.list.branch;
       if (quiet && !changed) return;
       s.current.list = l;
       setList(l);
@@ -138,37 +178,28 @@ export function Workbench() {
       }
       const still = l.pages.find((p) => p.id === cur.id);
       await open(still ? still.id : l.pages[0]?.id, true);
-      setMsg(changed ? `ブランチ ${l.branch} を読み直しました` : "読み直しました", "ok");
+      if (l.configError) setMsg(l.configError, "warn");
+      else setMsg(changed ? `ブランチ ${l.branch} を読み直しました` : "読み直しました", "ok");
     } catch (e) {
       if (!quiet) setMsg((e as Error).message, "bad");
     }
   }
 
-  // 最初に一覧を読み、前に開いた図（無ければ「アーカイブ」以外の最初の図）を開く
+  // 最初に、開いているフォルダー（起動の引数か、前に開いたフォルダー）の一覧を読む
   useEffect(() => {
-    (async () => {
-      try {
-        const l = await listPages();
-        s.current.list = l;
-        s.current.branch = l.branch;
-        setList(l);
-        const want = readText(KEYS.last);
-        const first = l.pages.find((p) => p.id === want) ?? l.pages.find((p) => topDir(p.file) !== "アーカイブ") ?? l.pages[0];
-        if (first) await open(first.id, true);
-      } catch (e) {
-        setListError(true);
-        setMsg((e as Error).message, "bad");
-      }
-    })();
+    listPages().then(showFolder, (e) => {
+      setList(null);
+      setMsg((e as Error).message, "bad");
+    });
   }, []);
 
-  // キー操作：Ctrl+Enter（保存して次へ）、Ctrl+Shift+Enter（前へ）、Ctrl+S（保存）。
-  // Ctrl+Z／Ctrl+Y は編集画面（engine）が受け持つ
-  const actions = useRef({ saveAndGo, go, reloadList });
-  actions.current = { saveAndGo, go, reloadList };
+  const actions = useRef({ saveAndGo, go, reloadList, switchFolder });
+  actions.current = { saveAndGo, go, reloadList, switchFolder };
   useEffect(() => {
+    // キー操作：Ctrl+Enter（保存して次へ）、Ctrl+Shift+Enter（前へ）、Ctrl+S（保存）。Ctrl+Z／Ctrl+Y は編集画面（engine）が受け持つ
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
+      if (!s.current.list) return;
       if (mod && e.key === "Enter") {
         e.preventDefault();
         if (e.shiftKey) actions.current.go(-1);
@@ -183,13 +214,21 @@ export function Workbench() {
     document.addEventListener("keydown", onKey, true);
     window.addEventListener("focus", onFocus);
     // 保存していない変更があるまま閉じようとしたら確かめる
-    const unlisten = getCurrentWindow().onCloseRequested((e) => {
+    const unlistenClose = getCurrentWindow().onCloseRequested((e) => {
       if (s.current.dirty && !confirm("保存していない変更があります。捨てて閉じますか？")) e.preventDefault();
+    });
+    // フォルダーをウィンドウにドロップしたら、そのフォルダーを開く
+    const unlistenDrop = getCurrentWebview().onDragDropEvent((e) => {
+      const p = e.payload;
+      if (p.type === "enter" || p.type === "over") setDropping(true);
+      else setDropping(false);
+      if (p.type === "drop" && p.paths.length) actions.current.switchFolder(() => openFolder(p.paths[0]));
     });
     return () => {
       document.removeEventListener("keydown", onKey, true);
       window.removeEventListener("focus", onFocus);
-      unlisten.then((f) => f());
+      unlistenClose.then((f) => f());
+      unlistenDrop.then((f) => f());
     };
   }, []);
 
@@ -202,43 +241,56 @@ export function Workbench() {
   }, [current?.id, pages]);
 
   useEffect(() => {
-    document.title = (dirty ? "● " : "") + TITLE;
-  }, [dirty]);
+    document.title = (dirty ? "● " : "") + (list ? `${list.name} — ${TITLE}` : TITLE);
+  }, [dirty, list?.name]);
 
   function setSide(closed: boolean) {
     setSideClosed(closed);
     writeText(KEYS.sideClosed, closed ? "1" : "");
   }
 
-  const fileText = current ? current.file : listError ? "一覧を読めません" : list && !pages.length ? "図が見つかりません" : "読み込み中…";
+  const openButton = (
+    <button type="button" title="図のある .md を探すフォルダーを選ぶ（ウィンドウにフォルダーをドロップしても開けます）"
+      onClick={() => switchFolder(chooseFolder)}>
+      フォルダーを開く
+    </button>
+  );
+  const fileText = current ? current.file : list === undefined ? "読み込み中…" : list === null ? "フォルダーを開いていません" : !pages.length ? "図が見つかりません" : "読み込み中…";
   const savedCount = pages.filter((p) => savedHere[p.id]).length;
 
   return (
-    <div className={"wb" + (sideClosed ? " side-closed" : "")}>
+    <div className={"wb" + (sideClosed ? " side-closed" : "") + (dropping ? " dropping" : "")}>
       <header className="wb-head">
         <h1>{TITLE}</h1>
-        <span className="branch" title={list?.repo}>{list ? (branch ? "ブランチ " + branch : "ブランチ不明") : "…"}</span>
-        <button type="button" title="リポジトリの一覧と今の図を読み直す（pull やブランチの切り替えの後に）"
-          onClick={() => {
-            if (s.current.dirty && !confirm("保存していない変更があります。捨てて読み直しますか？")) return;
-            setDirty(false);
-            reloadList();
-          }}>
-          ↻ 読み直す
-        </button>
+        {openButton}
+        {list && (
+          <>
+            <span className="branch" title={list.repo}>
+              {list.name}{list.branch ? `（${list.branch}）` : ""}
+            </span>
+            <button type="button" title="フォルダーの一覧と今の図を読み直す（pull やブランチの切り替えの後に）"
+              onClick={() => {
+                if (s.current.dirty && !confirm("保存していない変更があります。捨てて読み直しますか？")) return;
+                setDirty(false);
+                reloadList();
+              }}>
+              読み直す
+            </button>
+          </>
+        )}
         <div className="where">
           <span className="file">{fileText}</span>
           <span className="sub">
-            {current && `図 ${current.index} / ${current.count}　${current.heading || ""}　→ ${current.png}${current.hasPng ? "" : "（まだ無い）"}`}
+            {current && `図 ${current.index} / ${current.count}　${current.heading ? current.heading + "　" : ""}PNG ${current.png}${current.hasPng ? "" : "（まだ無い）"}`}
           </span>
         </div>
         <span className={"msg " + msg.cls}>{msg.text}</span>
         <div className="nav">
-          <button type="button" title="前の図へ（Ctrl+Shift+Enter）" disabled={!neighbor(-1)} onClick={() => go(-1)}>← 前へ</button>
+          <button type="button" title="前の図へ（Ctrl+Shift+Enter）" disabled={!neighbor(-1)} onClick={() => go(-1)}>前へ</button>
           <button type="button" title="保存しないで次の図へ" disabled={!neighbor(1)} onClick={() => go(1)}>保存せず次へ</button>
           <button type="button" title="この図のコードと PNG を書き込む（Ctrl+S）" disabled={!current} onClick={() => saveAndGo(0)}>保存<kbd>Ctrl+S</kbd></button>
           <button type="button" className="primary" title="保存して次の図へ（Ctrl+Enter）" disabled={!current} onClick={() => saveAndGo(1)}>
-            保存して次へ →<kbd>Ctrl+Enter</kbd>
+            保存して次へ<kbd>Ctrl+Enter</kbd>
           </button>
         </div>
       </header>
@@ -252,29 +304,46 @@ export function Workbench() {
           <>
             <div className="side-head">
               <span>図の一覧</span>
-              <button type="button" title="図の一覧を折りたたむ" onClick={() => setSide(true)}>◀ 折りたたむ</button>
+              <button type="button" title="図の一覧を折りたたむ" onClick={() => setSide(true)}>折りたたむ</button>
             </div>
-            <div className="filters">
-              <input type="search" placeholder="ファイル名・見出しで絞り込む" aria-label="絞り込み" value={query} onChange={(e) => setQuery(e.target.value)} />
-              <span className="count">{`${visible.length} / ${pages.length} 個の図を表示　この回で保存 ${savedCount} 個`}</span>
-            </div>
-            <PageTree rows={rows} currentId={current?.id ?? null} dirty={dirty} saved={savedHere}
-              openKeys={openKeys} forceOpen={!!query.trim()}
-              onToggle={(key, isOpen) => setOpenKeys((o) => {
-                if (o.has(key) === isOpen) return o;
-                const n = new Set(o);
-                if (isOpen) n.add(key); else n.delete(key);
-                return n;
-              })}
-              onOpen={(id) => open(id)} />
+            {list ? (
+              <>
+                <div className="filters">
+                  <input type="search" placeholder="ファイル名・見出しで絞り込む" aria-label="絞り込み" value={query} onChange={(e) => setQuery(e.target.value)} />
+                  <span className="count">{`${visible.length} / ${pages.length} 個の図を表示　この回で保存 ${savedCount} 個`}</span>
+                </div>
+                <PageTree rows={rows} currentId={current?.id ?? null} dirty={dirty} saved={savedHere}
+                  openKeys={openKeys} forceOpen={!!query.trim()}
+                  onToggle={(key, isOpen) => setOpenKeys((o) => {
+                    if (o.has(key) === isOpen) return o;
+                    const n = new Set(o);
+                    if (isOpen) n.add(key); else n.delete(key);
+                    return n;
+                  })}
+                  onOpen={(id) => open(id)} />
+              </>
+            ) : list === null ? (
+              <div className="side-empty">
+                <p>フォルダーを開くと、その中の .md にある Mermaid の図が、ここに一覧で出ます。</p>
+                {openButton}
+                <p>エクスプローラーからフォルダーをこのウィンドウにドロップしても開けます。</p>
+                <p>右では、フォルダーを開かずに図だけを編集できます。</p>
+              </div>
+            ) : null}
           </>
         )}
       </aside>
 
       <main className="wb-main">
         {notes.length > 0 && <div className="notice">{notes.join("　")}</div>}
-        <Editor ref={editorRef} onDirty={() => { if (s.current.current && !s.current.busy) setDirty(true); }} />
+        {list === null ? (
+          <StandaloneEditor />
+        ) : (
+          <Editor ref={editorRef} primaryExport={false} onDirty={() => { if (s.current.current && !s.current.busy) setDirty(true); }} />
+        )}
       </main>
+
+      {dropping && <div className="drop-hint">ここに落とすと、そのフォルダーを開きます</div>}
     </div>
   );
 }

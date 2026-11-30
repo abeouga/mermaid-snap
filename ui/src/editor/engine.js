@@ -45,7 +45,7 @@ export function createEngine({ stage, out, src, err }, host) {
 
   async function render() {
     const code = clean(src.value).trim();
-    if (!code) { out.innerHTML = ""; lastSvg = ""; err.classList.remove("show"); setStatus("プレビュー"); return; }
+    if (!code) { out.innerHTML = ""; lastSvg = ""; err.classList.remove("show"); setStatus(""); return; }
     const id = "m" + (++seq);
     try {
       await mermaid.parse(code);
@@ -57,7 +57,7 @@ export function createEngine({ stage, out, src, err }, host) {
       lastSvg = svg;
       applyZoom();
       err.classList.remove("show");
-      setStatus("プレビュー");
+      setStatus("");
     } catch (e) {
       document.getElementById("d" + id)?.remove();
       err.textContent = String(e && (e.message || e.str) || e).trim();
@@ -158,7 +158,7 @@ export function createEngine({ stage, out, src, err }, host) {
 
   function flash(text, cls) {
     setStatus(text, cls);
-    setTimeout(() => { if (statusText === text) setStatus("プレビュー"); }, 2500);
+    setTimeout(() => { if (statusText === text) setStatus(""); }, 2500);
   }
 
   // 指定した画面上の点（cx, cy）を固定したまま倍率を変える

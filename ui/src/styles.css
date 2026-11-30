@@ -67,6 +67,16 @@ kbd { font-size: 11px; opacity: .75; margin-left: 4px; }
 .item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark.saved { color: var(--ok); } .mark.png { color: var(--muted); } .mark.none { color: var(--line); } .mark.dirty { color: var(--warn); }
 
+.side-empty { padding: 16px 12px; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.side-empty p { margin: 0; font-size: 12px; }
+/* フォルダーをドロップしようとしている間の案内 */
+.wb.dropping .wb-main { outline: 3px dashed var(--accent); outline-offset: -6px; }
+.drop-hint {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; pointer-events: none;
+  background: var(--accent); color: var(--accent-fg); padding: 12px 20px; border-radius: 8px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+
 .wb-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .notice { padding: 6px 12px; font-size: 12px; background: #fff4e0; color: #6b4300; border-bottom: 1px solid var(--line); }
 
@@ -74,6 +84,7 @@ kbd { font-size: 11px; opacity: .75; margin-left: 4px; }
 .editor { flex: 1; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
 .editor-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .editor-head h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: .02em; }
+.editor-head .status { flex: 1; }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
 .tools button, .tools select { padding: 6px 12px; }
 label.opt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -87,7 +98,7 @@ label.opt { font-size: 13px; color: var(--muted); display: flex; align-items: ce
 .expand span { writing-mode: vertical-rl; letter-spacing: .2em; }
 .expand:hover { color: var(--accent); }
 .pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.pane-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); letter-spacing: .06em; gap: 8px; }
+.pane-head { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); gap: 8px; }
 .pane-head > span { white-space: nowrap; }
 #src {
   flex: 1; min-height: 0; resize: none; border: 0; padding: 12px; margin: 0;
@@ -97,15 +108,29 @@ label.opt { font-size: 13px; color: var(--muted); display: flex; align-items: ce
 #src:focus-visible { outline: none; }
 #err { display: none; margin: 0; padding: 8px 12px; background: var(--err-bg); color: var(--err-fg); font-family: var(--font-code); font-size: 12px; white-space: pre-wrap; max-height: 30%; overflow: auto; border-top: 1px solid var(--line); }
 #err.show { display: block; }
-.status { font-size: 12px; color: var(--muted); min-height: 1em; }
+.status { font-size: 12px; color: var(--muted); min-height: 1em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status.ok { color: var(--ok); }
 .status.bad { color: var(--err-fg); }
-.zoom { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center; }
+.zoom { justify-content: flex-start; gap: 8px; }
 .zoom > *, .head-btns > *, .tools > *, label.opt { white-space: nowrap; flex: none; }
-.zoom button { padding: 2px 8px; font-size: 12px; }
-.zoom select { padding: 2px 6px; font-size: 12px; }
-.zoom .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+.zoom button { padding: 3px 10px; font-size: 12px; }
+.zoom select { padding: 3px 6px; font-size: 12px; }
+.zoom .view { margin-left: auto; }
 .zoom button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+/* 組のボタンは間を空けずにつなげ、外側の角だけを丸める */
+.group { display: flex; }
+.group > * { border-radius: 0; margin-left: -1px; }
+.group > :first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.group > :last-child { border-radius: 0 6px 6px 0; }
+.group > :hover:not(:disabled), .group > :focus-visible, .group > [aria-pressed="true"] { position: relative; z-index: 1; }
+/* 「その他」のメニュー */
+.more { position: relative; }
+.more-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 10; display: flex; flex-direction: column; min-width: 100%;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px; box-shadow: 0 6px 16px rgba(0,0,0,.15);
+}
+.more-menu button { border: 0; text-align: left; white-space: nowrap; padding: 6px 10px; }
+.more-menu button:hover { background: var(--sel); }
 
 /* プレビュー。ここから下は engine.js が SVG に付けるクラス・状態に合わせている */
 .stage { flex: 1; min-height: 0; overflow: auto; background: var(--paper); display: flex; cursor: grab; touch-action: pinch-zoom; }
