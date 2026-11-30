@@ -22,7 +22,7 @@ mermaid-snap.exe [リポジトリのフォルダー]
 ```
 
 - 人向けの手順書は `README.md`。ほかの PC では Releases の `MermaidSnap.exe` をダブルクリックするだけで、ワークベンチのウィンドウが開く。
-- リポジトリを省くと、exe と同じフォルダーと、exe のフォルダーの 1 つ上で、`kusakari_document`・`kusakari-usecase`（clone したままの名前）・`kusakari-document` の順に探す。無ければ前に開いたフォルダー（`%APPDATA%io.github.abeouga.mermaidsnaplast-repo.txt`）、それも無ければフォルダーを選ぶ画面を出す。
+- リポジトリを省くと、exe と同じフォルダーと、exe のフォルダーの 1 つ上で、`kusakari_document`・`kusakari-usecase`（clone したままの名前）・`kusakari-document` の順に探す。無ければ前に開いたフォルダー（`%APPDATA%\io.github.abeouga.mermaidsnap\last-repo.txt`）、それも無ければフォルダーを選ぶ画面を出す。
 - サーバーは立てない（ポートを使わない）。保存していない変更があるままウィンドウを閉じようとすると確かめる。
 - `.` で始まるフォルダーと `node_modules` 以外のすべての `.md` から ```` ```mermaid ```` を拾い、1 つの図を 1 ページにする（ページの ID は `<.md のパス>#<何番目の図か>`）。左の一覧はフォルダー → ファイル → 図で、名前はその段の名前だけ（パスや `.md` は書かない）。図が 1 つだけのファイルは段を作らずにファイル名の行で図を開き、中身がファイル 1 つだけのフォルダーも段を作らない（中身がフォルダー 1 つだけのときは、どこのフォルダーか分かるよう段を残す）。一覧の上は検索欄だけ（ファイル名・見出しで絞り込む）。一覧の「◀ 折りたたむ」で、一覧を左の細い帯に畳む（帯を押すと開く。この端末に覚える）。印は ✓（この回で保存した。ブランチごとにこの端末に覚える）、▣（PNG あり）、○（PNG なし）、●（保存していない変更）。
 - 「保存して次へ」（Ctrl+Enter）、「保存」（Ctrl+S）、「前へ」（Ctrl+Shift+Enter）、「保存せず次へ」。絞り込んでいるときは、絞り込んだ中で次へ進む。保存していない変更があるまま移ろうとすると確かめる。
@@ -70,7 +70,7 @@ mermaid-snap.exe snap --extract <図.svg か .png>
 - 出力の形式は拡張子で決まる。PNG の `--scale` は既定で 2。
 - 書き出した画像には、元の Mermaid のコードが埋め込まれる（SVG は `<metadata id="mermaid-snap-source">`、PNG は `iTXt` チャンク）。`--extract` で取り出せ、画像を入力に渡すと埋め込んだコードから描き直す。
 - 終了コード：0 成功、1 Mermaid の書き間違い（行と場所が標準エラーに出る）、2 そのほかのエラー。
-- 描くのは exe の中の見えないウィンドウ（WebView2）で、Chrome・Edge は探さない。WebView2 のデータは、開いているワークベンチと分けて `%TEMP%mermaid-snap-cli` に置く。
+- 描くのは exe の中の見えないウィンドウ（WebView2）で、Chrome・Edge は探さない。WebView2 のデータは、開いているワークベンチと分けて `%TEMP%\mermaid-snap-cli` に置く。
 - 入力を省くと標準入力から読む。1 回に約 1 秒。
 - エディターは Google Fonts（Noto Sans JP、JetBrains Mono）を読み込む。ネットにつながっていないと、日本語のフォントが PC のものに変わることがある。
 
