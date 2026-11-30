@@ -274,23 +274,23 @@ export function Workbench() {
                 setDirty(false);
                 reloadList();
               }}>
-              ↻ 読み直す
+              読み直す
             </button>
           </>
         )}
         <div className="where">
           <span className="file">{fileText}</span>
           <span className="sub">
-            {current && `図 ${current.index} / ${current.count}　${current.heading || ""}　→ ${current.png}${current.hasPng ? "" : "（まだ無い）"}`}
+            {current && `図 ${current.index} / ${current.count}　${current.heading ? current.heading + "　" : ""}PNG ${current.png}${current.hasPng ? "" : "（まだ無い）"}`}
           </span>
         </div>
         <span className={"msg " + msg.cls}>{msg.text}</span>
         <div className="nav">
-          <button type="button" title="前の図へ（Ctrl+Shift+Enter）" disabled={!neighbor(-1)} onClick={() => go(-1)}>← 前へ</button>
+          <button type="button" title="前の図へ（Ctrl+Shift+Enter）" disabled={!neighbor(-1)} onClick={() => go(-1)}>前へ</button>
           <button type="button" title="保存しないで次の図へ" disabled={!neighbor(1)} onClick={() => go(1)}>保存せず次へ</button>
           <button type="button" title="この図のコードと PNG を書き込む（Ctrl+S）" disabled={!current} onClick={() => saveAndGo(0)}>保存<kbd>Ctrl+S</kbd></button>
           <button type="button" className="primary" title="保存して次の図へ（Ctrl+Enter）" disabled={!current} onClick={() => saveAndGo(1)}>
-            保存して次へ →<kbd>Ctrl+Enter</kbd>
+            保存して次へ<kbd>Ctrl+Enter</kbd>
           </button>
         </div>
       </header>
@@ -304,7 +304,7 @@ export function Workbench() {
           <>
             <div className="side-head">
               <span>図の一覧</span>
-              <button type="button" title="図の一覧を折りたたむ" onClick={() => setSide(true)}>◀ 折りたたむ</button>
+              <button type="button" title="図の一覧を折りたたむ" onClick={() => setSide(true)}>折りたたむ</button>
             </div>
             {list ? (
               <>
@@ -339,7 +339,7 @@ export function Workbench() {
         {list === null ? (
           <StandaloneEditor />
         ) : (
-          <Editor ref={editorRef} onDirty={() => { if (s.current.current && !s.current.busy) setDirty(true); }} />
+          <Editor ref={editorRef} primaryExport={false} onDirty={() => { if (s.current.current && !s.current.busy) setDirty(true); }} />
         )}
       </main>
 
