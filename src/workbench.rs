@@ -8,7 +8,7 @@ use std::process::Command;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::embed;
 use crate::markdown::{self, Block, MdFile};
@@ -20,16 +20,38 @@ pub struct Repo {
     root: PathBuf,
 }
 
-/// 起動して、ワークベンチの画面を開く。
+/// 開いたリポジトリ。フォルダーを選ばなかったときは無く、図だけを編集する画面になる。
+pub struct OpenedRepo(Option<Repo>);
+
+impl OpenedRepo {
+    fn get(&self) -> Result<&Repo, String> {
+        self.0.as_ref().ok_or_else(|| "リポジトリを開いていません".to_string())
+    }
+}
+
+enum Choice {
+    Repo(PathBuf),
+    EditorOnly,
+    Quit,
+}
+
+/// 起動して、ワークベンチ（リポジトリが無ければ図だけを編集する画面）を開く。
 pub fn run(args: Vec<String>) {
-    let Some(root) = choose_repo(args.first()) else { return };
-    remember_repo(&root);
+    let repo = match choose_repo(args.first()) {
+        Choice::Repo(root) => {
+            remember_repo(&root);
+            Some(Repo { root })
+        }
+        Choice::EditorOnly => None,
+        Choice::Quit => return,
+    };
+    let title = if repo.is_some() { "Mermaid Snap ワークベンチ" } else { "Mermaid Snap" };
     tauri::Builder::default()
-        .manage(Repo { root })
-        .invoke_handler(tauri::generate_handler![list_pages, load_page, save_page])
-        .setup(|app| {
-            WebviewWindowBuilder::new(app, "workbench", WebviewUrl::App("workbench.html".into()))
-                .title("Mermaid Snap ワークベンチ")
+        .manage(OpenedRepo(repo))
+        .invoke_handler(tauri::generate_handler![app_mode, list_pages, load_page, save_page, save_file])
+        .setup(move |app| {
+            WebviewWindowBuilder::new(app, "workbench", WebviewUrl::App("index.html".into()))
+                .title(title)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 .build()?;
@@ -42,14 +64,15 @@ pub fn run(args: Vec<String>) {
 // ---- リポジトリを決める ----
 
 /// 引数 → exe のまわりの決まった名前 → 前に開いたフォルダー → フォルダーを選ぶ画面、の順に決める。
-fn choose_repo(arg: Option<&String>) -> Option<PathBuf> {
+/// フォルダーを選ぶ画面でやめたときは、図だけを編集する画面にする。
+fn choose_repo(arg: Option<&String>) -> Choice {
     if let Some(a) = arg {
         let p = std::path::absolute(a).unwrap_or_else(|_| PathBuf::from(a));
         if p.is_dir() {
-            return Some(p);
+            return Choice::Repo(p);
         }
         error_box(&format!("リポジトリのフォルダーが見つかりません：\n{}", p.display()));
-        return None;
+        return Choice::Quit;
     }
     let exe_dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
     if let Some(dir) = &exe_dir {
@@ -58,17 +81,20 @@ fn choose_repo(arg: Option<&String>) -> Option<PathBuf> {
             for name in NEIGHBORS {
                 let p = base.join(name);
                 if p.is_dir() {
-                    return Some(p);
+                    return Choice::Repo(p);
                 }
             }
         }
     }
     if let Some(p) = last_repo_file().and_then(|f| fs::read_to_string(f).ok()).map(|s| PathBuf::from(s.trim())) {
         if p.is_dir() {
-            return Some(p);
+            return Choice::Repo(p);
         }
     }
-    rfd::FileDialog::new().set_title("図を直すリポジトリのフォルダーを選んでください").pick_folder()
+    match rfd::FileDialog::new().set_title("図を直すリポジトリのフォルダーを選んでください（やめると、図だけを編集します）").pick_folder() {
+        Some(p) => Choice::Repo(p),
+        None => Choice::EditorOnly,
+    }
 }
 
 fn last_repo_file() -> Option<PathBuf> {
@@ -222,8 +248,15 @@ pub struct SaveResult {
 
 // ---- 画面から呼ぶ命令 ----
 
+/// 画面の形：リポジトリを開いていれば "workbench"、無ければ "editor"（図だけを編集する）。
 #[tauri::command]
-fn list_pages(repo: State<Repo>) -> PageList {
+fn app_mode(opened: State<OpenedRepo>) -> &'static str {
+    if opened.0.is_some() { "workbench" } else { "editor" }
+}
+
+#[tauri::command]
+fn list_pages(opened: State<OpenedRepo>) -> Result<PageList, String> {
+    let repo = opened.get()?;
     let mut pages = Vec::new();
     for abs in repo.md_files() {
         let Ok(md) = markdown::read(&abs) else { continue };
@@ -242,17 +275,34 @@ fn list_pages(repo: State<Repo>) -> PageList {
             });
         }
     }
-    PageList { repo: repo.root.to_string_lossy().into_owned(), branch: branch(&repo.root), pages }
+    Ok(PageList { repo: repo.root.to_string_lossy().into_owned(), branch: branch(&repo.root), pages })
 }
 
 #[tauri::command]
-fn load_page(repo: State<Repo>, id: String) -> Result<PageDetail, String> {
-    page_detail(&repo, &id)
+fn load_page(opened: State<OpenedRepo>, id: String) -> Result<PageDetail, String> {
+    page_detail(opened.get()?, &id)
 }
 
 #[tauri::command]
-fn save_page(repo: State<Repo>, req: SaveRequest) -> Result<SaveResult, String> {
-    save(&repo, req)
+fn save_page(opened: State<OpenedRepo>, req: SaveRequest) -> Result<SaveResult, String> {
+    save(opened.get()?, req)
+}
+
+/// 「PNG保存」「SVG保存」：保存先を選ぶ画面を出して書く。やめたら false。
+#[tauri::command(async)]
+fn save_file(window: WebviewWindow, name: String, data: String) -> Result<bool, String> {
+    let ext = Path::new(&name).extension().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some(path) = rfd::FileDialog::new()
+        .set_parent(&window)
+        .set_file_name(&name)
+        .add_filter(ext.to_uppercase(), &[ext.as_str()])
+        .save_file()
+    else {
+        return Ok(false);
+    };
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|_| "保存する中身が読めません".to_string())?;
+    fs::write(&path, bytes).map_err(|e| format!("書けません: {} ({e})", path.display()))?;
+    Ok(true)
 }
 
 fn open_block(repo: &Repo, id: &str) -> Result<(PathBuf, usize, MdFile, Vec<Block>), String> {

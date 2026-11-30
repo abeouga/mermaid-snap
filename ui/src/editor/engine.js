@@ -1,287 +1,38 @@
-<!doctype html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>[hidden]{display:none!important} body{margin:0}</style>
-</head>
-<body>
-<title>Mermaid Snap</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+JP:wght@400;500;700&display=swap">
-<style>
-/* Layout: 上部ツールバー＋左右2ペイン（左=コード、右=白い用紙のプレビュー）。狭い画面では上下に積む */
-:root {
-  --bg: #eef1f4;
-  --panel: #ffffff;
-  --fg: #1d2430;
-  --muted: #5d6878;
-  --line: #d5dbe3;
-  --accent: #1f6feb;
-  --accent-fg: #ffffff;
-  --editor-bg: #fbfcfd;
-  --err-bg: #fdecec;
-  --err-fg: #a4161a;
-  --ok: #2f8f5b;
-  --paper: #ffffff;
-  --font-ui: "Noto Sans JP", "Hiragino Sans", "Yu Gothic UI", sans-serif;
-  --font-code: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #161a20; --panel: #1f242c; --fg: #e5e9ef; --muted: #9aa5b4; --line: #333b47;
-    --accent: #4c8dff; --accent-fg: #0b1220; --editor-bg: #1a1f26; --err-bg: #3a1d20; --err-fg: #ffb3b3; --ok: #5fcf8e;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #161a20; --panel: #1f242c; --fg: #e5e9ef; --muted: #9aa5b4; --line: #333b47;
-  --accent: #4c8dff; --accent-fg: #0b1220; --editor-bg: #1a1f26; --err-bg: #3a1d20; --err-fg: #ffb3b3; --ok: #5fcf8e;
-  color-scheme: dark;
-}
-html, body { height: 100%; }
-body {
-  background: var(--bg); color: var(--fg); font-family: var(--font-ui);
-  display: flex; flex-direction: column;
-  padding-left: max(16px, env(safe-area-inset-left, 0px));
-  padding-right: max(16px, env(safe-area-inset-right, 0px));
-  padding-block: 12px;
-  box-sizing: border-box; gap: 12px;
-}
-* { box-sizing: border-box; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-h1 { font-size: 16px; font-weight: 700; margin: 0; letter-spacing: .02em; }
-h1 span { color: var(--muted); font-weight: 400; font-size: 13px; margin-left: 8px; }
-.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
-button, select {
-  font: inherit; font-size: 13px; border-radius: 6px; border: 1px solid var(--line);
-  background: var(--panel); color: var(--fg); padding: 6px 12px; cursor: pointer;
-}
-button:hover, select:hover { border-color: var(--accent); }
-button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); font-weight: 500; }
-.sync { font-size: 12px; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
-.sync.live { color: var(--ok); border-color: var(--ok); }
-.sync.warn { color: var(--err-fg); border-color: var(--err-fg); }
-label.opt { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 12px; }
-main.collapsed { grid-template-columns: 40px minmax(0, 1fr); }
-.head-btns { display: flex; gap: 6px; }
-.expand { display: none; }
-main.collapsed .code-pane > :not(.expand) { display: none !important; }
-main.collapsed .expand {
-  display: flex; flex-direction: column; align-items: center; gap: 8px; flex: 1;
-  border: 0; border-radius: 0; background: transparent; color: var(--muted); padding: 12px 0; font-size: 12px;
-}
-main.collapsed .expand span { writing-mode: vertical-rl; letter-spacing: .2em; }
-main.collapsed .expand:hover { color: var(--accent); }
-.pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.pane-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); letter-spacing: .06em; gap: 8px; }
-#src {
-  flex: 1; min-height: 0; resize: none; border: 0; padding: 12px; margin: 0;
-  font-family: var(--font-code); font-size: 13px; line-height: 1.6;
-  background: var(--editor-bg); color: var(--fg); tab-size: 4; font-variant-ligatures: none; white-space: pre; overflow: auto;
-}
-#src:focus-visible { outline: none; }
-#err { display: none; margin: 0; padding: 8px 12px; background: var(--err-bg); color: var(--err-fg); font-family: var(--font-code); font-size: 12px; white-space: pre-wrap; max-height: 30%; overflow: auto; border-top: 1px solid var(--line); }
-#err.show { display: block; }
-.stage { flex: 1; min-height: 0; overflow: auto; background: var(--paper); display: flex; cursor: grab; touch-action: pinch-zoom; }
-.stage.dragging { cursor: grabbing; user-select: none; }
-.stage svg text { cursor: text; }
-#inlineEdit {
-  position: fixed; z-index: 15; font: 14px var(--font-ui); padding: 4px 8px;
-  border: 2px solid var(--accent); border-radius: 4px; background: #fff; color: #1d2430;
-  box-shadow: 0 4px 16px rgba(0,0,0,.18); outline: none; min-width: 140px;
-  line-height: 1.5; resize: none; overflow-y: auto; white-space: pre-wrap; word-break: break-all; box-sizing: border-box;
-}
-#out { margin: auto; padding: 24px; }
-#out svg { display: block; max-width: none !important; height: auto; }
-#out.fit svg { max-width: 100% !important; }
-/* 幅が足りないときは、ボタンの文字を折らずに、ボタンごと次の段へ送る */
-.pane-head { flex-wrap: wrap; }
-.pane-head > span { white-space: nowrap; }
-.zoom { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; align-items: center; }
-.zoom > *, .head-btns > *, .tools > *, label.opt { white-space: nowrap; flex: none; }
-.zoom button { padding: 2px 8px; font-size: 12px; }
-#status { font-size: 12px; color: var(--muted); min-height: 1em; }
-#status.ok { color: var(--ok); }
-#status.bad { color: var(--err-fg); }
-/* 画像モーダル（コピーも保存もできない環境用） */
-#modal { position: fixed; inset: 0; background: rgba(10,14,20,.6); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
-#modal .box { background: var(--panel); border-radius: 8px; padding: 16px; max-width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 12px; }
-#modal[hidden] { display: none; }
-#modal .box p { margin: 0; font-size: 13px; color: var(--muted); }
-#modal .imgwrap { overflow: auto; background: #fff; border: 1px solid var(--line); }
-#modal img { display: block; max-width: none; }
-@media (max-width: 760px) {
-  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(220px, 1fr) minmax(300px, 1.4fr); }
-  main.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(300px, 1fr); }
-  main.collapsed .expand { flex-direction: row; justify-content: center; padding: 8px; }
-  main.collapsed .expand span { writing-mode: horizontal-tb; }
-  html, body { height: auto; min-height: 100%; }
-  .tools { margin-left: 0; }
-}
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
-/* 線を手で描くモード */
-.zoom .sep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
-.zoom button:disabled { opacity: .45; cursor: default; border-color: var(--line); }
-.zoom button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-.zoom select { padding: 2px 6px; font-size: 12px; }
-.stage.draw-mode, .stage.draw-mode svg text { cursor: crosshair; }
-.stage.draw-mode.near-edge, .stage.draw-mode.near-edge svg text { cursor: pointer; }
-#out svg path.snap-edge-hover { stroke: #e8590c !important; }
-#out svg path.snap-edge-dim { opacity: .25; }
-#out svg text.snap-selected, #out svg text.snap-selected tspan { fill: #e8590c !important; }
-#out svg rect.note.snap-selected { stroke: #e8590c !important; stroke-width: 2px !important; }
-/* 線のラベルと多重度はドラッグで動かせる */
-#out svg g.edgeLabel, #out svg g.edgeLabel text, #out svg g.edgeTerminals, #out svg g.edgeTerminals text { cursor: move; }
-.stage.moving, .stage.moving svg text { cursor: grabbing; }
-/* 表と枠もドラッグで動かせる。枠は右辺・下辺・右下の角で大きさを変える */
-#out svg g.node, #out svg g.node text { cursor: move; }
-.stage[data-handle="move"], .stage[data-handle="move"] svg text { cursor: move; }
-.stage[data-handle="w"] { cursor: ew-resize; }
-.stage[data-handle="h"] { cursor: ns-resize; }
-.stage[data-handle="both"] { cursor: nwse-resize; }
-</style>
+// 図の SVG を直接さわる処理（描く・倍率・文字の編集・矢印の文字・線を描く・表や枠を動かす・中央ぞろえ・書き出し）。
+// Mermaid が描いた SVG を直接書き換えるので、React には任せず、ここでまとめて受け持つ。
+// 画面（React）は createEngine で作り、返す命令を呼ぶ。ボタンの状態や知らせの文字は host に知らせる。
+// 中身は、移す前の mermaid-snap.html の処理をそのまま使っている。
 
-<header>
-  <h1>Mermaid Snap</h1>
-  <span id="sync" class="sync" title="" hidden></span>
-  <div class="tools">
-    <label class="opt" for="theme">テーマ
-      <select id="theme">
-        <option value="default">default</option>
-        <option value="neutral">neutral（白黒）</option>
-        <option value="forest">forest</option>
-        <option value="base">base</option>
-      </select>
-    </label>
-    <label class="opt" for="scale">画質
-      <select id="scale">
-        <option value="2">2倍</option>
-        <option value="3">3倍</option>
-        <option value="1">等倍</option>
-      </select>
-    </label>
-    <label class="opt" for="transparent"><input type="checkbox" id="transparent"> 背景透過</label>    <button class="primary" id="copyPng" type="button">PNGをコピー</button>
-    <button id="savePng" type="button">PNG保存</button>
-    <button id="saveSvg" type="button">SVG保存</button>
-  </div>
-</header>
+const FONT = '"Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif';
 
-<main>
-  <section class="pane code-pane">
-    <button id="expand" class="expand" type="button" aria-label="コード欄を開く" title="コード欄を開く">▶<span>コード</span></button>
-    <div class="pane-head">
-      <span>MERMAID コード</span>
-      <div class="head-btns"><button id="clear" type="button">クリア</button><button id="collapse" type="button" aria-label="コード欄を折りたたむ" title="コード欄を折りたたむ">◀ 折りたたむ</button></div>
-    </div>
-    <textarea id="src" spellcheck="false" aria-label="Mermaidコード"></textarea>
-    <pre id="err"></pre>
-  </section>
-  <section class="pane">
-    <div class="pane-head">
-      <span id="status">プレビュー</span>
-      <div class="zoom">
-        <button id="drawMode" type="button" aria-pressed="false" title="線の上から描き始めて、ドラッグで経路を描きます。放すと両端の箱につながり、なめらかな曲線に整えます。線をダブルクリックすると自動の経路に戻ります。">線を描く</button>
-        <select id="smooth" aria-label="線の補正の強さ" title="線の補正の強さ">
-          <option value="1">補正 1（弱）</option>
-          <option value="2">補正 2</option>
-          <option value="3" selected>補正 3</option>
-          <option value="4">補正 4</option>
-          <option value="5">補正 5（最強）</option>
-        </select>
-        <button id="undoRoute" type="button" title="線の変更を 1 つ戻します（Ctrl+Z）" disabled>↶ 戻す</button>
-        <button id="redoRoute" type="button" title="戻した線の変更をやり直します（Ctrl+Y／Ctrl+Shift+Z）" disabled>↷ やり直す</button>
-        <button id="resetRoutes" type="button" title="この図で手で描いた線と、動かしたラベル・多重度を、すべて自動の位置に戻します（Ctrl+Z で取り消せます）">線と位置をすべて戻す</button>
-        <span class="sep"></span>
-        <button id="alignCenter" type="button" title="図の文字をクリックして選び（Ctrl+クリックでまとめて選べます）、押すと選んだ文字だけを中央にそろえます。もう一度押すと元のそろえに戻します" disabled>中央ぞろえ</button>
-        <span class="sep"></span>
-        <button id="zoomOut" type="button" aria-label="縮小">−</button>
-        <button id="zoomFit" type="button">全体表示</button>
-        <button id="zoomIn" type="button" aria-label="拡大">＋</button>
-      </div>
-    </div>
-    <div class="stage" id="stage" title="マウスホイールで拡大・縮小"><div id="out" class="fit"></div></div>
-  </section>
-</main>
+// ```mermaid ... ``` で囲まれていたら中身だけ取り出す（Obsidian/VSCodeからのコピー対策）
+export function clean(text) {
+  let t = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/[\u200B\u00A0]/g, " ");
+  // 前後に説明文があっても ```mermaid ～ ``` の中身だけを取り出す（閉じがなくてもOK）
+  const m = t.match(/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid\b[^\n]*\n([\s\S]*?)(?:\n[ \t]*\1[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/im);
+  if (m) t = m[2];
+  // 残ったフェンス行（``` / ```mermaid / ~~~）は捨てる
+  t = t.split("\n").filter((l) => !/^\s*(`{3,}|~{3,})\s*(mermaid)?\s*$/i.test(l)).join("\n");
+  // 全体が同じ幅で字下げされていたら取り除く
+  const ind = t.split("\n").filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length);
+  const min = ind.length ? Math.min(...ind) : 0;
+  if (min) t = t.split("\n").map((l) => l.slice(min)).join("\n");
+  return t;
+}
 
-<div id="modal" hidden>
-  <div class="box">
-    <p>この環境では直接コピー・保存ができませんでした。画像を右クリック（長押し）して「画像をコピー」または「名前を付けて保存」してください。</p>
-    <div class="imgwrap"><img id="modalImg" alt="生成した図のPNG"></div>
-    <button id="modalClose" type="button">閉じる</button>
-  </div>
-</div>
 
-<script src="mermaid.min.js"></script>
-<script>
-(function () {
-  const SAMPLE = `flowchart LR
-    A[コードをコピー] --> B[左に貼り付け]
-    B --> C{図が出た？}
-    C -- はい --> D[PNGをコピー]
-    C -- いいえ --> E[エラーを見て修正]
-    E --> B
-    D --> F[資料に貼る]`;
-  const KEY = "mermaid-snap:v1";
-  const FONT = '"Hiragino Sans", "Yu Gothic UI", "Meiryo", "Noto Sans JP", sans-serif';
-
-  const $ = (id) => document.getElementById(id);
-  const src = $("src"), out = $("out"), err = $("err"), status = $("status");
+export function createEngine({ stage, out, src, err }, host) {
+  const mermaid = window.mermaid;
   let lastSvg = "", seq = 0, zoom = 0; // zoom 0 = fit
-  // workbench.html に埋め込まれたとき（?embed）。コードは親が渡すので、この端末の保存には書かない
-  const EMBED = new URLSearchParams(location.search).has("embed") && window.parent !== window;
-  const notifyParent = (type, extra) => { if (EMBED) window.parent.postMessage(Object.assign({ type }, extra || {}), location.origin); };
-
-  function load() {
-    // コード欄は、最初は折りたたんでおく（開いた・閉じたは、単体で開いたときだけこの端末に覚える）
-    setCollapsed(true);
-    if (EMBED) { src.value = ""; document.querySelector("header h1").hidden = true; return; }
-    try {
-      const s = JSON.parse(localStorage.getItem(KEY) || "{}");
-      src.value = s.code || SAMPLE;
-      if (s.theme) $("theme").value = s.theme;
-      if (s.scale) $("scale").value = s.scale;
-      $("transparent").checked = !!s.transparent;
-      if (s.smooth) $("smooth").value = s.smooth;
-      setCollapsed(!s.codeOpen); // 前の版の collapsed は読まない（前の版は、開いたままでも保存していたため）
-    } catch (e) { src.value = SAMPLE; }
-  }
-  function setCollapsed(on) {
-    document.querySelector("main").classList.toggle("collapsed", on);
-    $("expand").setAttribute("aria-expanded", String(!on));
-  }
-  function save() {
-    if (EMBED) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify({
-        code: src.value, theme: $("theme").value, scale: $("scale").value, transparent: $("transparent").checked, smooth: $("smooth").value,
-        codeOpen: !document.querySelector("main").classList.contains("collapsed")
-      }));
-    } catch (e) {}
-  }
-
-  // ```mermaid ... ``` で囲まれていたら中身だけ取り出す（Obsidian/VSCodeからのコピー対策）
-  function clean(text) {
-    let t = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/[\u200B\u00A0]/g, " ");
-    // 前後に説明文があっても ```mermaid ～ ``` の中身だけを取り出す（閉じがなくてもOK）
-    const m = t.match(/^[ \t]*(`{3,}|~{3,})[ \t]*mermaid\b[^\n]*\n([\s\S]*?)(?:\n[ \t]*\1[ \t]*(?=\n|(?![\s\S]))|(?![\s\S]))/im);
-    if (m) t = m[2];
-    // 残ったフェンス行（``` / ```mermaid / ~~~）は捨てる
-    t = t.split("\n").filter((l) => !/^\s*(`{3,}|~{3,})\s*(mermaid)?\s*$/i.test(l)).join("\n");
-    // 全体が同じ幅で字下げされていたら取り除く
-    const ind = t.split("\n").filter((l) => l.trim()).map((l) => l.match(/^[ \t]*/)[0].length);
-    const min = ind.length ? Math.min(...ind) : 0;
-    if (min) t = t.split("\n").map((l) => l.slice(min)).join("\n");
-    return t;
-  }
+  let statusText = "";
+  // 外すときのために、付けたイベントを覚えておく
+  const listeners = [];
+  function on(target, type, fn, opts) { target.addEventListener(type, fn, opts); listeners.push([target, type, fn, opts]); }
 
   function init() {
     mermaid.initialize({
       startOnLoad: false,
-      theme: $("theme").value,
+      theme: host.getTheme(),
       securityLevel: "strict",
       fontFamily: FONT,
       htmlLabels: false,
@@ -290,11 +41,10 @@ main.collapsed .expand:hover { color: var(--accent); }
     });
   }
 
-  function setStatus(text, cls) { status.textContent = text; status.className = cls || ""; }
+  function setStatus(text, cls) { statusText = text; host.onStatus(text, cls || ""); }
 
   async function render() {
     const code = clean(src.value).trim();
-    save();
     if (!code) { out.innerHTML = ""; lastSvg = ""; err.classList.remove("show"); setStatus("プレビュー"); return; }
     const id = "m" + (++seq);
     try {
@@ -352,7 +102,7 @@ main.collapsed .expand:hover { color: var(--accent); }
     if (zoom === 0) {
       out.classList.add("fit");
       const pad = parseFloat(getComputedStyle(out).paddingLeft) + parseFloat(getComputedStyle(out).paddingRight);
-      const room = $("stage").clientWidth - pad;
+      const room = stage.clientWidth - pad;
       const w = svgSize(svgEl).w;
       svgEl.style.width = room > 0 && w ? Math.min(w, room) + "px" : "";
       return;
@@ -374,7 +124,7 @@ main.collapsed .expand:hover { color: var(--accent); }
     clone.setAttribute("width", w);
     clone.setAttribute("height", h);
     clone.removeAttribute("style");
-    if (!$("transparent").checked) {
+    if (!host.getTransparent()) {
       const vb = svgEl.viewBox.baseVal;
       const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
       rect.setAttribute("x", vb ? vb.x : 0); rect.setAttribute("y", vb ? vb.y : 0);
@@ -389,13 +139,13 @@ main.collapsed .expand:hover { color: var(--accent); }
     return new Promise((resolve, reject) => {
       const s = exportSvg();
       if (!s) return reject(new Error("図がありません"));
-      const scale = Number($("scale").value) || 2;
+      const scale = host.getScale() || 2;
       const img = new Image();
       img.onload = () => {
         const c = document.createElement("canvas");
         c.width = Math.ceil(s.w * scale); c.height = Math.ceil(s.h * scale);
         const ctx = c.getContext("2d");
-        if (!$("transparent").checked) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
+        if (!host.getTransparent()) { ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); }
         ctx.drawImage(img, 0, 0, c.width, c.height);
         try {
           c.toBlob((b) => b ? resolve(b) : reject(new Error("PNG変換に失敗しました")), "image/png");
@@ -406,68 +156,15 @@ main.collapsed .expand:hover { color: var(--accent); }
     });
   }
 
-  function fileName(ext) {
-    const d = new Date(), p = (n) => String(n).padStart(2, "0");
-    return `mermaid-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
-  }
-
-  function download(blob, name) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = name;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-
-  function showModal(blob) {
-    const r = new FileReader();
-    r.onload = () => { $("modalImg").src = r.result; $("modal").hidden = false; };
-    r.readAsDataURL(blob);
-  }
-
   function flash(text, cls) {
     setStatus(text, cls);
-    setTimeout(() => { if (status.textContent === text) setStatus("プレビュー"); }, 2500);
+    setTimeout(() => { if (statusText === text) setStatus("プレビュー"); }, 2500);
   }
 
-  $("copyPng").addEventListener("click", async () => {
-    if (!lastSvg) return flash("図がありません", "bad");
-    const blobP = pngBlob();
-    try {
-      if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error("no clipboard");
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blobP })]);
-      flash("PNGをクリップボードにコピーしました", "ok");
-    } catch (e) {
-      try { showModal(await blobP); } catch (e2) { flash(e2.message, "bad"); }
-    }
-  });
-
-  $("savePng").addEventListener("click", async () => {
-    if (!lastSvg) return flash("図がありません", "bad");
-    try {
-      const b = await pngBlob();
-      download(b, fileName("png"));
-      flash("PNGを保存しました（保存されない場合は「PNGをコピー」を使ってください）", "ok");
-    } catch (e) { flash(e.message, "bad"); }
-  });
-
-  $("saveSvg").addEventListener("click", () => {
-    const s = exportSvg();
-    if (!s) return flash("図がありません", "bad");
-    download(new Blob([s.text], { type: "image/svg+xml" }), fileName("svg"));
-    flash("SVGを保存しました", "ok");
-  });
-
-  $("collapse").addEventListener("click", () => { setCollapsed(true); save(); $("expand").focus(); });
-  $("expand").addEventListener("click", () => { setCollapsed(false); save(); src.focus(); });
-  $("clear").addEventListener("click", () => { routes.clearHistory(); src.value = ""; render(); shareChanged(); src.focus(); });
-  $("modalClose").addEventListener("click", () => { $("modal").hidden = true; });
-  $("modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("modal").hidden = true; });
-
   // 指定した画面上の点（cx, cy）を固定したまま倍率を変える
-  const stage = $("stage");
   // 「全体表示」のときは、表示欄の大きさが変わったら（窓の大きさ・一覧の折りたたみ）合わせ直す
-  new ResizeObserver(() => { if (zoom === 0) applyZoom(); }).observe(stage);
+  const resizeObserver = new ResizeObserver(() => { if (zoom === 0) applyZoom(); });
+  resizeObserver.observe(stage);
   function zoomAt(factor, cx, cy) {
     const svgEl = out.querySelector("svg");
     if (!svgEl) return;
@@ -484,7 +181,7 @@ main.collapsed .expand:hover { color: var(--accent); }
     stage.scrollLeft += after.left + sx * ratio - cx;
     stage.scrollTop += after.top + sy * ratio - cy;
   }
-  stage.addEventListener("wheel", (e) => {
+  on(stage, "wheel", (e) => {
     if (!out.querySelector("svg")) return;
     e.preventDefault();
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
@@ -492,14 +189,14 @@ main.collapsed .expand:hover { color: var(--accent); }
   }, { passive: false });
   // ドラッグで図を動かす
   let drag = null;
-  stage.addEventListener("pointerdown", (e) => {
+  on(stage, "pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault();
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sl: stage.scrollLeft, st: stage.scrollTop };
     stage.setPointerCapture(e.pointerId);
     stage.classList.add("dragging");
   });
-  stage.addEventListener("pointermove", (e) => {
+  on(stage, "pointermove", (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     stage.scrollLeft = drag.sl - (e.clientX - drag.x);
     stage.scrollTop = drag.st - (e.clientY - drag.y);
@@ -509,8 +206,8 @@ main.collapsed .expand:hover { color: var(--accent); }
     drag = null;
     stage.classList.remove("dragging");
   }
-  stage.addEventListener("pointerup", endDrag);
-  stage.addEventListener("pointercancel", endDrag);
+  on(stage, "pointerup", endDrag);
+  on(stage, "pointercancel", endDrag);
   // 図の文字をダブルクリックで編集 → コードに反映
   const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   function labelLines(textEl) {
@@ -656,8 +353,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       src.value = v;
     }
     src.blur();
-    shareChanged();
-    notifyParent("snap:dirty");
+    host.onDirty();
     clearTimeout(t);
     src.scrollTop = editorTop;
     src.scrollLeft = editorLeft;
@@ -674,8 +370,7 @@ main.collapsed .expand:hover { color: var(--accent); }
   // 履歴（Ctrl+Z／Ctrl+Y）からコードを戻す・やり直す
   function setCode(value) {
     src.value = value;
-    shareChanged();
-    notifyParent("snap:dirty");
+    host.onDirty();
     clearTimeout(t);
     render();
   }
@@ -724,10 +419,10 @@ main.collapsed .expand:hover { color: var(--accent); }
     input.addEventListener("blur", () => closeEditor(true));
   }
   // 入力欄の外をクリック・ホイールしたら、その時点で保存して編集を終える
-  document.addEventListener("pointerdown", (e) => {
+  on(document, "pointerdown", (e) => {
     if (editing && e.target !== editing.input) closeEditor(true);
   }, true);
-  document.addEventListener("wheel", (e) => {
+  on(document, "wheel", (e) => {
     if (editing && e.target !== editing.input) closeEditor(true);
   }, { capture: true, passive: true });
   function closeEditor(commit) {
@@ -741,7 +436,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       replaceRanges(target.ranges, value).then(() => routes.pushCode(before, src.value)).then(() => flash(n > 1 ? `「${orig}」を${n}か所変更しました` : "コードに反映しました", "ok"));
     }
   }
-  stage.addEventListener("dblclick", (e) => {
+  on(stage, "dblclick", (e) => {
     const hit = document.elementFromPoint(e.clientX, e.clientY);
     if (!hit || !out.contains(hit)) return;
     let textEl = hit.closest("text");
@@ -802,8 +497,8 @@ main.collapsed .expand:hover { color: var(--accent); }
     return best;
   }
   let arrowDown = null;
-  stage.addEventListener("pointerdown", (e) => { arrowDown = { x: e.clientX, y: e.clientY }; }, true);
-  stage.addEventListener("click", (e) => {
+  on(stage, "pointerdown", (e) => { arrowDown = { x: e.clientX, y: e.clientY }; }, true);
+  on(stage, "click", (e) => {
     if (!arrowDown || Math.hypot(e.clientX - arrowDown.x, e.clientY - arrowDown.y) > 4) return;
     if (stage.classList.contains("draw-mode") || e.ctrlKey || e.metaKey || e.shiftKey) return;
     const hit = document.elementFromPoint(e.clientX, e.clientY);
@@ -870,7 +565,7 @@ main.collapsed .expand:hover { color: var(--accent); }
     function prepare(el, code) {
       svgEl = el; stroke = null; hoverEdge = null; selected = [];
       if (!el) { updateButtons(); return; }
-      const nextKey = hash($("theme").value + "\n" + code);
+      const nextKey = hash(host.getTheme() + "\n" + code);
       // 履歴は、別の図を読み込んだときや、コード欄に打ち込んだとき（clearHistory）にだけ消す。
       // 図の上での文字の書き換え・削除でコードが変わったときは、その変更も履歴に入っているので残す
       if (resetPending) { undoStack = []; redoStack = []; resetPending = false; }
@@ -1176,11 +871,12 @@ main.collapsed .expand:hover { color: var(--accent); }
       flash("変更をやり直しました", "ok");
     }
     function updateButtons() {
-      $("undoRoute").disabled = !undoStack.length;
-      $("redoRoute").disabled = !redoStack.length;
-      const b = $("alignCenter");
-      b.disabled = !selected.length;
-      b.textContent = selected.length && selected.every(isCentered) ? "中央ぞろえを解除" : "中央ぞろえ";
+      host.onHistory({
+        canUndo: undoStack.length > 0,
+        canRedo: redoStack.length > 0,
+        canAlign: selected.length > 0,
+        aligned: selected.length > 0 && selected.every(isCentered),
+      });
     }
     // 描いた線が元の図の範囲（viewBox）の外を通るときは、図の範囲を広げる。PNG の大きさもこれで決まる
     function fitViewBox() {
@@ -1213,7 +909,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       if (value) cur[key] = value; else delete cur[key];
       if (Object.keys(cur).length) all[diagramKey] = cur; else delete all[diagramKey];
       writeAll(all);
-      notifyParent("snap:dirty");
+      host.onDirty();
     }
     // workbench から：PNG に入っていた手直しを、この図の保存場所に入れておく（このあと描くと戻る）
     function importLayout(theme, code, layout) {
@@ -1384,7 +1080,7 @@ main.collapsed .expand:hover { color: var(--accent); }
     function begin(e) {
       const p = nearestEdge(e.clientX, e.clientY);
       if (!p) return false;
-      const opt = SMOOTH[$("smooth").value] || SMOOTH[3];
+      const opt = SMOOTH[host.getSmooth()] || SMOOTH[3];
       const scale = scaleOf(p);
       const preview = document.createElementNS(SVGNS, "path");
       preview.setAttribute("class", "snap-preview");
@@ -1427,34 +1123,34 @@ main.collapsed .expand:hover { color: var(--accent); }
 
     function setMode(on) {
       mode = on;
-      $("drawMode").setAttribute("aria-pressed", String(on));
+      host.onDrawMode(on);
       stage.classList.toggle("draw-mode", on);
       if (!on) { setHover(null); stage.classList.remove("near-edge"); }
     }
 
     // 線を描くモードの間は、図を動かす（パン）より先に受け取る
-    stage.addEventListener("pointerdown", (e) => {
+    on(stage, "pointerdown", (e) => {
       if (!mode || e.button !== 0 || !svgEl) return;
       // ラベル・多重度の上で押したときは、線を描かずに動かす
       if (movableAt(e)) return;
       if (begin(e)) { down = null; e.preventDefault(); e.stopImmediatePropagation(); }
     }, true);
-    stage.addEventListener("pointermove", (e) => {
+    on(stage, "pointermove", (e) => {
       if (stroke && e.pointerId === stroke.id) { move(e); e.stopImmediatePropagation(); return; }
       if (!mode || drag) return;
       cancelAnimationFrame(hoverRaf);
       const x = e.clientX, y = e.clientY;
       hoverRaf = requestAnimationFrame(() => setHover(nearestEdge(x, y)));
     }, true);
-    stage.addEventListener("pointerup", (e) => {
+    on(stage, "pointerup", (e) => {
       if (stroke && e.pointerId === stroke.id) { end(e, false); e.stopImmediatePropagation(); }
     }, true);
-    stage.addEventListener("pointercancel", (e) => {
+    on(stage, "pointercancel", (e) => {
       if (stroke && e.pointerId === stroke.id) { end(e, true); e.stopImmediatePropagation(); }
     }, true);
-    stage.addEventListener("pointerleave", () => { if (!stroke) setHover(null); });
+    on(stage, "pointerleave", () => { if (!stroke) setHover(null); });
     // 線を描くモードで線をダブルクリックすると、自動の経路に戻す（文字の編集より先に受け取る）
-    stage.addEventListener("dblclick", (e) => {
+    on(stage, "dblclick", (e) => {
       if (!mode || !svgEl) return;
       const p = nearestEdge(e.clientX, e.clientY);
       if (!p) return;
@@ -1462,7 +1158,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       if (!apply([{ kind: "route", key: p.dataset.snapKey, from: current(p), to: layout.autoD(p) }])) return flash("この線は自動の経路のままです");
       flash("線を自動の経路に戻しました（Ctrl+Z で取り消せます）", "ok");
     }, true);
-    document.addEventListener("keydown", (e) => {
+    on(document, "keydown", (e) => {
       if (e.key === "Escape" && stroke) { end(e, true); return; }
       if (e.key === "Escape" && selected.length) { select([]); return; }
       // Ctrl+Z で 1 つ戻す、Ctrl+Y／Ctrl+Shift+Z でやり直す。コードの欄や入力欄の中では、そちらの取り消しを使う
@@ -1487,8 +1183,8 @@ main.collapsed .expand:hover { color: var(--accent); }
       updateButtons();
     }
     let down = null;
-    stage.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
-    stage.addEventListener("click", (e) => {
+    on(stage, "pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; }, true);
+    on(stage, "click", (e) => {
       if (!svgEl || !down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
       const hit = document.elementFromPoint(e.clientX, e.clientY);
       let t = hit && out.contains(hit) ? hit.closest("text") : null;
@@ -1517,16 +1213,16 @@ main.collapsed .expand:hover { color: var(--accent); }
         select(t ? [t] : []);
       }
     });
-    $("alignCenter").addEventListener("click", () => {
+    function alignCenter() {
       if (!selected.length) return;
       const to = !selected.every(isCentered);
       const n = apply(selected.map((t) => ({ kind: "align", key: t.dataset.snapKey, from: isCentered(t), to })));
       updateButtons();
       if (n) flash(to ? `${n} か所の文字を中央にそろえました（Ctrl+Z で戻せます）` : `${n} か所の文字を元のそろえに戻しました`, "ok");
-    });
+    }
 
     // 選んだ文字を Backspace／Delete で消す（コードからその文字を消す）。消すと図が書けなくなるときは消さない
-    document.addEventListener("keydown", async (e) => {
+    on(document, "keydown", async (e) => {
       if ((e.key !== "Backspace" && e.key !== "Delete") || !selected.length || editing || stroke) return;
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const tag = (document.activeElement && document.activeElement.tagName) || "";
@@ -1613,11 +1309,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       flash(`${notes.size ? `note を ${notes.size} 個` :`${ranges.length} か所の文字を`}消しました（Ctrl+Z で戻せます）${missing ? `。${missing} か所はコードで見つからず残しました` : ""}`, "ok");
     });
 
-    $("drawMode").addEventListener("click", () => setMode(!mode));
-    $("undoRoute").addEventListener("click", undo);
-    $("redoRoute").addEventListener("click", redo);
-    $("smooth").addEventListener("change", save);
-    $("resetRoutes").addEventListener("click", () => {
+    function resetAll() {
       if (!svgEl) return;
       const n = apply([
         ...edges().map((p) => ({ kind: "route", key: p.dataset.snapKey, from: current(p), to: null })),
@@ -1626,11 +1318,11 @@ main.collapsed .expand:hover { color: var(--accent); }
       ]);
       if (!n) return flash("手で描いた線も、動かしたラベル・多重度もありません");
       flash(`${n} か所を自動の線と位置に戻しました（Ctrl+Z で取り消せます）`, "ok");
-    });
+    }
 
     // 線のラベルと多重度をドラッグで動かす。放したら 1 回の操作として履歴に積む。ほとんど動かさなければクリック（文字を選ぶ）として扱う
     let moving = null;
-    stage.addEventListener("pointerdown", (e) => {
+    on(stage, "pointerdown", (e) => {
       if (e.button !== 0 || !svgEl || stroke) return;
       const g = movableAt(e);
       if (!g) return;
@@ -1641,7 +1333,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       moving = { id: e.pointerId, g, inv, start, dx, dy, from: moved(g), x: e.clientX, y: e.clientY, active: false };
       try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動かせる */ }
     }, true);
-    stage.addEventListener("pointermove", (e) => {
+    on(stage, "pointermove", (e) => {
       if (!moving || e.pointerId !== moving.id) return;
       e.stopImmediatePropagation();
       if (!moving.active && Math.hypot(e.clientX - moving.x, e.clientY - moving.y) < 4) return;
@@ -1668,14 +1360,14 @@ main.collapsed .expand:hover { color: var(--accent); }
         flash(`${m.g.classList.contains("edgeTerminals") ? "多重度" : "ラベル"}を動かしました（Ctrl+Z で戻せます）`, "ok");
       }
     }
-    stage.addEventListener("pointerup", (e) => endMove(e, false), true);
-    stage.addEventListener("pointercancel", (e) => endMove(e, true), true);
+    on(stage, "pointerup", (e) => endMove(e, false), true);
+    on(stage, "pointercancel", (e) => endMove(e, true), true);
 
     // 表と枠をドラッグで動かす（枠は右辺・下辺・右下の角で大きさも変える）。ラベル・多重度の上で押したときは、上の処理が先に受け取る
     let dragBox = null;
     const showValues = (changes) => { silent = true; changes.forEach((c) => setState(c, c.to)); silent = false; };
     const restoreValues = (changes) => { silent = true; changes.forEach((c) => setState(c, c.from)); silent = false; };
-    stage.addEventListener("pointerdown", (e) => {
+    on(stage, "pointerdown", (e) => {
       if (e.button !== 0 || !svgEl || stroke || moving) return;
       const node = e.target.closest && e.target.closest("g.node");
       const ch = node && svgEl.contains(node) ? null : layout.clusterHandle(e);
@@ -1686,7 +1378,7 @@ main.collapsed .expand:hover { color: var(--accent); }
       dragBox = { id: e.pointerId, s, inv, start: new DOMPoint(e.clientX, e.clientY).matrixTransform(inv), x: e.clientX, y: e.clientY, active: false, changes: [] };
       try { stage.setPointerCapture(e.pointerId); } catch (err) { /* 取れなくても動かせる */ }
     }, true);
-    stage.addEventListener("pointermove", (e) => {
+    on(stage, "pointermove", (e) => {
       if (dragBox && e.pointerId === dragBox.id) {
         e.stopImmediatePropagation();
         if (!dragBox.active && Math.hypot(e.clientX - dragBox.x, e.clientY - dragBox.y) < 4) return;
@@ -1716,26 +1408,18 @@ main.collapsed .expand:hover { color: var(--accent); }
       const n = apply(b.changes);
       if (n) flash(`${b.s.kind === "node" ? "表" : b.s.handle === "move" ? "枠" : "枠の大きさ"}を変えました（Ctrl+Z で戻せます）`, "ok");
     }
-    stage.addEventListener("pointerup", (e) => endBox(e, false), true);
-    stage.addEventListener("pointercancel", (e) => endBox(e, true), true);
+    on(stage, "pointerup", (e) => endBox(e, false), true);
+    on(stage, "pointercancel", (e) => endBox(e, true), true);
 
-    return { prepare, importLayout, currentLayout, clearHistory, pushCode, undo, redo };
+    return { prepare, importLayout, currentLayout, clearHistory, pushCode, undo, redo, alignCenter, resetAll, toggleMode: () => setMode(!mode), selectNone: () => select([]) };
   })();
 
-  $("zoomIn").addEventListener("click", () => zoomAt(1.25));
-  $("zoomOut").addEventListener("click", () => zoomAt(0.8));
-  $("zoomFit").addEventListener("click", () => { zoom = 0; applyZoom(); });
-
-  $("theme").addEventListener("change", () => { routes.clearHistory(); init(); render(); shareChanged(); });
-  $("scale").addEventListener("change", save);
-  $("transparent").addEventListener("change", save);
-
-  src.addEventListener("input", () => {
+  on(src, "input", () => {
     // コード欄に打ち込んだときは、図の上での変更の履歴と合わなくなるので消す（コード欄の中の Ctrl+Z は今までどおり使える）
     if (!programmaticInput) routes.clearHistory();
-    scheduleRender(); shareChanged(); notifyParent("snap:dirty");
+    scheduleRender(); host.onDirty();
   });
-  src.addEventListener("keydown", (e) => {
+  on(src, "keydown", (e) => {
     if (e.key === "Tab") {
       e.preventDefault();
       const s = src.selectionStart, en = src.selectionEnd;
@@ -1745,186 +1429,84 @@ main.collapsed .expand:hover { color: var(--accent); }
     }
   });
 
-  load();
-  if (!window.mermaid) {
-    err.textContent = "Mermaidライブラリを読み込めませんでした。ネット接続を確認してページを再読み込みしてください。";
-    err.classList.add("show");
-    return;
+  // ---- 画面から呼ぶ命令 ----
+  function fileName(ext) {
+    const d = new Date(), p = (n) => String(n).padStart(2, "0");
+    return `mermaid-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
   }
+  const toDataUrl = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+  const hasError = () => err.classList.contains("show");
+
+  async function copyPng() {
+    if (!lastSvg) return flash("図がありません", "bad");
+    const blobP = pngBlob();
+    try {
+      if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error("no clipboard");
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blobP })]);
+      flash("PNGをクリップボードにコピーしました", "ok");
+    } catch (e) {
+      try { host.onShowImage(await toDataUrl(await blobP)); } catch (e2) { flash(e2.message, "bad"); }
+    }
+  }
+  async function savePng() {
+    if (!lastSvg) return flash("図がありません", "bad");
+    try {
+      const saved = await host.saveFile(fileName("png"), await pngBlob());
+      if (saved) flash("PNGを保存しました", "ok");
+    } catch (e) { flash(e.message, "bad"); }
+  }
+  async function saveSvg() {
+    const s = exportSvg();
+    if (!s) return flash("図がありません", "bad");
+    try {
+      const saved = await host.saveFile(fileName("svg"), new Blob([s.text], { type: "image/svg+xml" }));
+      if (saved) flash("SVGを保存しました", "ok");
+    } catch (e) { flash(e.message, "bad"); }
+  }
+
+  // 図を読み込む。layout は PNG に入っていた手直し（同じコードとテーマの図にだけ戻る）
+  async function load(code, layout) {
+    init();
+    routes.importLayout(host.getTheme(), clean(code || "").trim(), layout || null);
+    routes.clearHistory();
+    src.value = code || "";
+    zoom = 0;
+    await render();
+    return !hasError();
+  }
+  // ワークベンチの保存と CLI 用：今の図のコード・手直し・PNG（data URL）
+  async function exportDiagram() {
+    if (!lastSvg || hasError()) return { ok: false, error: err.textContent || "図がありません" };
+    return { ok: true, code: src.value, layout: routes.currentLayout(), png: await toDataUrl(await pngBlob()) };
+  }
+  function exportSvgText() { const s = exportSvg(); return s ? s.text : null; }
+
+  function destroy() {
+    closeEditor(false);
+    clearTimeout(t);
+    resizeObserver.disconnect();
+    listeners.forEach(([target, type, fn, opts]) => target.removeEventListener(type, fn, opts));
+    listeners.length = 0;
+  }
+
   init();
-  // アプリの CLI（mermaid-snap snap）から開かれたときは、図を書き出して結果を返すだけにする
-  if (location.hash === "#job" && window.__TAURI__) { runJob(); return; }
-  if (EMBED) { startEmbed(); return; }
-  render();
-  startSharing();
-
-  // ---- workbench.html から操作される口（postMessage） ----
-  //   snap:load   { code, theme, scale, layout } → 描いて snap:loaded { ok, error }
-  //   snap:export → snap:exported { ok, code, theme, layout, png（data URL）, error }
-  //   こちらから：snap:dirty（コードか手直しが変わった）、snap:key（Ctrl+Enter など、親の操作のキー）
-  function startEmbed() {
-    const reply = (type, obj) => window.parent.postMessage(Object.assign({ type }, obj), location.origin);
-    window.addEventListener("message", async (e) => {
-      if (e.origin !== location.origin || e.source !== window.parent || !e.data) return;
-      const d = e.data;
-      try {
-        if (d.type === "snap:load") {
-          const theme = [...$("theme").options].some((o) => o.value === d.theme) ? d.theme : "default";
-          $("theme").value = theme;
-          const sc = String(d.scale || 1);
-          if (![...$("scale").options].some((o) => o.value === sc)) $("scale").add(new Option(sc + "倍", sc));
-          $("scale").value = sc;
-          init();
-          routes.importLayout(theme, clean(d.code || "").trim(), d.layout || null);
-          routes.clearHistory();
-          src.value = d.code || "";
-          zoom = 0;
-          await render();
-          reply("snap:loaded", { ok: !err.classList.contains("show"), error: err.classList.contains("show") ? err.textContent : "" });
-        } else if (d.type === "snap:undo") {
-          routes.undo();
-        } else if (d.type === "snap:redo") {
-          routes.redo();
-        } else if (d.type === "snap:export") {
-          if (!lastSvg || err.classList.contains("show")) return reply("snap:exported", { ok: false, error: err.textContent || "図がありません" });
-          const b = await pngBlob();
-          const png = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
-          reply("snap:exported", { ok: true, code: src.value, theme: $("theme").value, layout: routes.currentLayout(), png });
-        }
-      } catch (ex) {
-        reply(d.type === "snap:load" ? "snap:loaded" : "snap:exported", { ok: false, error: String((ex && ex.message) || ex) });
-      }
-    });
-    document.addEventListener("keydown", (e) => {
-      const mod = e.ctrlKey || e.metaKey;
-      if (mod && (e.key === "Enter" || e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        notifyParent("snap:key", { key: e.key === "Enter" ? (e.shiftKey ? "prev" : "next") : "save" });
-      }
-    }, true);
-    notifyParent("snap:ready");
+  if (!mermaid) {
+    err.textContent = "Mermaidライブラリを読み込めませんでした。";
+    err.classList.add("show");
   }
 
-  // 仕事（コード・テーマ・画質）を Rust 側（src/snap.rs）から受け取り、描いた結果を返す
-  function runJob() {
-    const { invoke } = window.__TAURI__.core;
-    const done = (obj) => invoke("snap_done", { result: obj });
-    const run = async (job) => {
-      try {
-        if (job.theme) {
-          if (![...$("theme").options].some((o) => o.value === job.theme)) return done({ ok: false, error: "テーマ名が違います: " + job.theme });
-          $("theme").value = job.theme;
-          init();
-        }
-        const sc = String(job.scale || 2);
-        if (![...$("scale").options].some((o) => o.value === sc)) $("scale").add(new Option(sc, sc));
-        $("scale").value = sc;
-        $("transparent").checked = !!job.transparent;
-        src.value = job.code;
-        await render();
-        if (!lastSvg || err.classList.contains("show")) return done({ ok: false, error: err.textContent || "図を描けませんでした" });
-        const res = { ok: true, svg: exportSvg().text, code: clean(src.value).trim() + "\n" };
-        if (job.png) {
-          const b = await pngBlob();
-          res.png = await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); });
-        }
-        done(res);
-      } catch (e) {
-        done({ ok: false, error: String((e && e.message) || e) });
-      }
-    };
-    invoke("snap_job").then(run, (e) => done({ ok: false, error: "仕事を受け取れませんでした: " + e }));
-  }
-
-  // ---- 共有（claude.ai のアーティファクト上でだけ動く。HTML単体ではこの端末のみ） ----
-  function shareChanged() {} // 共有が始まったら差し替える
-  function setSync(text, cls, title) {
-    const el = $("sync");
-    el.textContent = text;
-    el.className = "sync" + (cls ? " " + cls : "");
-    el.title = title || "";
-  }
-  async function startSharing() {
-    if (!window.claude || typeof window.claude.use !== "function") return; // 単体HTML：その場限り
-    let db = null;
-    try { db = await window.claude.use("db"); } catch (e) { db = null; }
-    if (!db) return;
-    const ref = db.doc("shared/diagram");
-    const tab = Math.random().toString(36).slice(2);
-    let shared = null;        // 最後に共有ストアと一致していた内容
-    let ready = false, readOnly = false, writing = false, timer = 0, lastLocalEdit = 0;
-    setSync("共有に接続中…");
-    const loadTimer = setTimeout(() => setSync("共有に接続できません", "warn", "この端末の内容だけで動いています"), 10000);
-
-    const current = () => ({ code: src.value, theme: $("theme").value });
-    const same = (a, b) => a && b && a.code === b.code && a.theme === b.theme;
-
-    function applyRemote(d) {
-      const pos = [src.selectionStart, src.selectionEnd], top = src.scrollTop;
-      if (typeof d.code === "string" && d.code !== src.value) {
-        src.value = d.code;
-        if (document.activeElement === src) src.setSelectionRange(Math.min(pos[0], d.code.length), Math.min(pos[1], d.code.length));
-        src.scrollTop = top;
-      }
-      if (typeof d.theme === "string" && d.theme !== $("theme").value && [...$("theme").options].some((o) => o.value === d.theme)) {
-        $("theme").value = d.theme;
-        init();
-      }
-      render();
-    }
-
-    async function flush() {
-      if (writing || readOnly || !ready) return;
-      const now = current();
-      if (same(now, shared)) return;
-      writing = true;
-      setSync("保存中…", "live");
-      try {
-        await ref.set({ code: now.code, theme: now.theme, by: tab, at: new Date().toISOString() });
-        shared = now;
-        setSync("共有中", "live", "アクセスした人と内容を共有しています");
-      } catch (e) {
-        if (e && (e.code === "invalid_argument" || e.code === "not_granted" || e.code === "revoked")) {
-          readOnly = true;
-          setSync("閲覧のみ", "warn", "編集はこの画面だけに反映され、共有されません");
-        } else if (e && e.code === "quota_exceeded") {
-          setSync("保存できません", "warn", "共有の保存容量がいっぱいです");
-        } else {
-          setSync("保存に失敗", "warn", "少し待ってからもう一度編集してください");
-        }
-      } finally {
-        writing = false;
-      }
-      if (!readOnly && !same(current(), shared)) schedule();
-    }
-    function schedule() { clearTimeout(timer); timer = setTimeout(flush, 700); }
-    shareChanged = function () { lastLocalEdit = Date.now(); if (ready) schedule(); };
-
-    ref.onSnapshot((snap) => {
-      if (!snap.metadata.fromCache) clearTimeout(loadTimer);
-      if (snap.metadata.hasPendingWrites) return; // 自分の書き込み
-      const d = snap.exists ? snap.data() : null;
-      if (!ready) {
-        if (snap.metadata.fromCache && !d) return;
-        ready = true;
-        if (d) { shared = { code: d.code, theme: d.theme }; applyRemote(d); }
-        else { shared = { code: null, theme: null }; }
-        setSync(readOnly ? "閲覧のみ" : "共有中", readOnly ? "warn" : "live", "アクセスした人と内容を共有しています");
-        return;
-      }
-      if (!d || d.by === tab) { if (d) shared = { code: d.code, theme: d.theme }; return; }
-      // 自分が打っている最中は上書きしない（自分の保存が後から勝つ）
-      if (Date.now() - lastLocalEdit < 1500 || (!readOnly && (writing || !same(current(), shared)))) return;
-      shared = { code: d.code, theme: d.theme };
-      applyRemote(d);
-    }, (e) => {
-      clearTimeout(loadTimer);
-      setSync("共有が切れました", "warn", "この端末の内容だけで動いています");
-      shareChanged = function () {};
-    });
-  }
-})();
-</script>
-
-</body>
-</html>
+  return {
+    load, render, exportDiagram, exportSvgText, copyPng, savePng, saveSvg, destroy, hasError,
+    getCode: () => src.value,
+    setTheme() { routes.clearHistory(); init(); return render(); },
+    clearCode() { routes.clearHistory(); src.value = ""; render(); src.focus(); },
+    undo: () => routes.undo(),
+    redo: () => routes.redo(),
+    toggleDraw: () => routes.toggleMode(),
+    alignCenter: () => routes.alignCenter(),
+    resetAll: () => routes.resetAll(),
+    zoomIn: () => zoomAt(1.25),
+    zoomOut: () => zoomAt(0.8),
+    zoomFit() { zoom = 0; applyZoom(); },
+  };
+}

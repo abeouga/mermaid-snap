@@ -20,6 +20,18 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 画面（React）を dist/ に書き出す。exe はビルドのときに dist/ を中に入れる
+      - name: Build UI
+        run: |
+          npm ci
+          npm test
+          npm run build
+
       - name: Test
         run: cargo test --locked
 

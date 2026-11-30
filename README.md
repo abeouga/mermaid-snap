@@ -25,6 +25,7 @@ Node.js などを入れる必要はありません（画面は Windows に入っ
 **`MermaidSnap.exe` をダブルクリック**すると、ワークベンチのウィンドウが開きます。
 
 - リポジトリが隣に無いときは、フォルダーを選ぶ画面が出ます。選んだフォルダーは覚えておき、次からはそれを開きます。
+- フォルダーを選ぶ画面で「キャンセル」すると、リポジトリを開かずに、図だけを編集する画面になります（コードを貼り付けて PNG をコピー・保存する）。
 - 別のリポジトリを開くときは、そのフォルダーを `MermaidSnap.exe` の上にドラッグ＆ドロップします。
 
 ## 使い方
@@ -67,21 +68,41 @@ Ctrl+Z で 1 つ戻し、Ctrl+Y でやり直します。線や表の移動も、
 
 ## 自分でビルドする
 
-Rust（rustup の stable）を入れ、このリポジトリで次を実行すると、`target\release\mermaid-snap.exe` ができます。
+Rust（rustup の stable）と Node.js（LTS）を入れ、このリポジトリで次を実行すると、`target\release\mermaid-snap.exe` ができます。
+画面（React）を先に `dist\` へ書き出し、exe はそれを中に入れます。
 `v` で始まるタグを push すると、GitHub Actions がビルドして Releases に `MermaidSnap.exe` を置きます。
+
+```powershell
+npm ci
+```
+
+```powershell
+npm run build
+```
 
 ```powershell
 cargo build --release
 ```
+
+画面を直しながら動かすときは、次を実行します。
+Vite の開発用サーバーが動き、画面のコードを直すとすぐアプリのウィンドウに出ます。
+
+```powershell
+npm run tauri dev
+```
+
+テストは `npm test`（画面）と `cargo test`（Rust）です。
 
 ## フォルダーの中身
 
 | ファイル | 役割 |
 | --- | --- |
 | `src/` | アプリの Rust の部分。`workbench.rs`（`.md` と PNG の読み書き）、`snap.rs`（コマンドでの書き出し）、`markdown.rs`（`.md` の中の図の取り出し）、`embed.rs`（画像へのコードの埋め込み） |
-| `ui/workbench.html` | ワークベンチの画面（左に図の一覧、右に編集画面） |
-| `ui/mermaid-snap.html` | 図の編集画面。単体でブラウザーで開いても使える（PNG のコピー・保存） |
-| `ui/mermaid.min.js` | Mermaid 本体（11.4.1） |
+| `ui/src/workbench/` | ワークベンチの画面（左に図の一覧、上に移動と保存のボタン）。React |
+| `ui/src/editor/` | 図の編集画面（設定・書き出しのボタン、コード欄、プレビュー）。React。図の SVG を直接さわる処理は `engine.js` |
+| `ui/src/job/` | コマンドで書き出すときに、見えないウィンドウで図を描く |
+| `ui/public/mermaid.min.js` | Mermaid 本体（11.4.1） |
+| `package.json`・`vite.config.ts`・`tsconfig.json` | 画面のビルド（Vite・React・TypeScript） |
 | `tauri.conf.json`・`capabilities/`・`icons/`・`app.manifest` | アプリの設定（Tauri） |
 | `CLAUDE.md` | Claude 向けの詳しい説明 |
 | `THIRD_PARTY_NOTICES.md` | 同梱している Mermaid のライセンス（MIT License） |
