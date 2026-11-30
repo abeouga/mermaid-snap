@@ -68,7 +68,7 @@ Ctrl+Z で 1 つ戻し、Ctrl+Y でやり直します。線や表の移動も、
 
 ## 自分でビルドする
 
-Rust（rustup の stable）を入れ、このリポジトリで次を実行すると、`targeteleasemermaid-snap.exe` ができます。
+Rust（rustup の stable）を入れ、このリポジトリで次を実行すると、`target\release\mermaid-snap.exe` ができます。
 `v` で始まるタグを push すると、GitHub Actions がビルドして Releases に `MermaidSnap.exe` を置きます。
 
 ```powershell
