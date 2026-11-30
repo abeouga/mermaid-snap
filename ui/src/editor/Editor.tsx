@@ -114,6 +114,8 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor(
   useImperativeHandle(ref, () => ({
     async load(code, next, layout) {
       if (next) updateSettings(next);
+      // 画面を作った直後に呼ばれたときは、engine ができるまで待つ
+      for (let i = 0; !engineRef.current && i < 100; i++) await new Promise((r) => requestAnimationFrame(r));
       return engineRef.current ? engineRef.current.load(code, layout) : false;
     },
     exportDiagram: () => engineRef.current!.exportDiagram(),

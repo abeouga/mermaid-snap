@@ -4,7 +4,7 @@ Mermaid のコードを、白背景の SVG / PNG の画像にする道具。Taur
 
 | ファイル | 役割 |
 | --- | --- |
-| `ui/src/App.tsx` | 起動のしかたで画面を選ぶ。`#job` なら CLI の仕事、リポジトリを開いていればワークベンチ、無ければ図だけを編集する画面 |
+| `ui/src/App.tsx` | 起動のしかたで画面を選ぶ。`#job` なら CLI の仕事、ほかはワークベンチ |
 | `ui/src/editor/Editor.tsx` | 図の編集画面（上に設定と書き出し、左にコード、右にプレビュー）。ワークベンチと CLI からは `load`・`exportDiagram` などで操作する |
 | `ui/src/editor/engine.js` | 図の SVG を直接さわる処理（描く・倍率・文字の編集・矢印の文字・線を描く・表や枠を動かす・中央ぞろえ・書き出し）。移す前の `mermaid-snap.html` の処理をそのまま使い、画面には `host`（`engine.d.ts`）で知らせる |
 | `ui/src/workbench/` | ワークベンチ（`Workbench.tsx`）と図の一覧（`PageTree.tsx`・`tree.ts`） |
@@ -12,26 +12,30 @@ Mermaid のコードを、白背景の SVG / PNG の画像にする道具。Taur
 | `ui/src/tauri.ts` | Rust の命令を呼ぶ（`@tauri-apps/api` の `invoke`） |
 | `ui/public/mermaid.min.js` | Mermaid の本体（11.4.1）。`index.html` で読み、`window.mermaid` として使う |
 | `src/main.rs` | 入口。引数が `snap` で始まれば CLI、そうでなければワークベンチ |
-| `src/workbench.rs` | ワークベンチの命令（`app_mode`・`list_pages`・`load_page`・`save_page`・`save_file`）。`save_file` は「PNG保存」「SVG保存」で保存先を選ぶ画面を出す。リポジトリの `.md` を読み、図のコードと PNG を書き戻す |
+| `src/workbench.rs` | ワークベンチのアプリと、画面から呼ぶ命令（`list_pages`・`choose_folder`・`open_folder`・`load_page`・`save_page`・`save_file`）。開いているフォルダーを持ち、切り替える。`save_file` は「PNG保存」「SVG保存」で保存先を選ぶ画面を出す |
+| `src/folder.rs` | 開いたフォルダーの中の `.md` から図の一覧を作り、図を開き、図のコードと PNG を書き戻す |
+| `src/folder_config.rs` | フォルダーの設定 `.mermaid-snap.json` を読む |
 | `src/snap.rs` | CLI。見えないウィンドウ（WebView2）で `index.html#job` を開いて描き、`snap_job`・`snap_done` の命令で仕事と結果をやりとりする |
 | `src/markdown.rs`・`src/embed.rs` | `.md` の中の図の取り出しと書き戻し、PNG（iTXt）・SVG（metadata）へのコードの埋め込み |
 | `app.manifest` | `consoleAllocationPolicy=detached`。exe はコンソールのアプリとして作り（PowerShell が CLI の終わりを待ち、終了コードを受け取れるように）、ダブルクリックでは黒い画面を出さない。効かない古い Windows では `main.rs` が自分だけの黒い画面を閉じる |
 
 画面は `npm run build` で `dist/` に書き出し、exe はビルドのときに `dist/` を中に入れる（`tauri.conf.json` の `frontendDist`）。`ui/` を直したら `npm run build` してから `cargo build --release` する。画面を直しながら動かすときは `npm run tauri dev`（Vite の開発用サーバーを映す）。テストは `npm test`（vitest）と `cargo test`。`mermaid.min.js` の中身は変えない。`engine.js` は、ユーザーが頼んだ機能を足すときだけ直す（型を付けていないので、`allowJs` で読み、`engine.d.ts` に命令の型を書いている）。
 
-## ワークベンチ（リポジトリの図を順に直す）
+## ワークベンチ（開いたフォルダーの図を順に直す）
 
 ```
-mermaid-snap.exe [リポジトリのフォルダー]
+mermaid-snap.exe [フォルダー]
 ```
 
 - 人向けの手順書は `README.md`。ほかの PC では Releases の `MermaidSnap.exe` をダブルクリックするだけで、ワークベンチのウィンドウが開く。
-- リポジトリを省くと、exe と同じフォルダーと、exe のフォルダーの 1 つ上で、`kusakari_document`・`kusakari-usecase`（clone したままの名前）・`kusakari-document` の順に探す。無ければ前に開いたフォルダー（`%APPDATA%\io.github.abeouga.mermaidsnap\last-repo.txt`）、それも無ければフォルダーを選ぶ画面を出す。
+- 特定のリポジトリには依存しない。開くフォルダーは、起動の引数 → 前に開いたフォルダー（`%APPDATA%\io.github.abeouga.mermaidsnap\last-repo.txt`）→ 開いていない、の順に決める。起動のときにフォルダーを選ぶ画面は出さない。
+- 画面の「フォルダーを開く」（Rust の `choose_folder`）か、ウィンドウへのフォルダーのドロップ（`open_folder`）で、いつでも開く・切り替える。開いていない間は、一覧に開き方を案内し、右で図だけを編集できる（`StandaloneEditor`）。
+- フォルダーの直下の `.mermaid-snap.json`（`src/folder_config.rs`）で、`png`（画像の行が無い図の PNG の場所。`{name}`・`{n}` を使う。既定は `images/{name}-{n}.png`）と `skipFirst`（最初に開く図から外すフォルダー。既定は無し）を変えられる。一覧を読むたびに読み直す。書き間違いは既定の値で開き、知らせを出す。kusakari で「アーカイブ」を外したいときは、kusakari の側にこのファイルを置く。
 - サーバーは立てない（ポートを使わない）。保存していない変更があるままウィンドウを閉じようとすると確かめる。
 - `.` で始まるフォルダーと `node_modules` 以外のすべての `.md` から ```` ```mermaid ```` を拾い、1 つの図を 1 ページにする（ページの ID は `<.md のパス>#<何番目の図か>`）。左の一覧はフォルダー → ファイル → 図で、名前はその段の名前だけ（パスや `.md` は書かない）。図が 1 つだけのファイルは段を作らずにファイル名の行で図を開き、中身がファイル 1 つだけのフォルダーも段を作らない（中身がフォルダー 1 つだけのときは、どこのフォルダーか分かるよう段を残す）。一覧の上は検索欄だけ（ファイル名・見出しで絞り込む）。一覧の「◀ 折りたたむ」で、一覧を左の細い帯に畳む（帯を押すと開く。この端末に覚える）。印は ✓（この回で保存した。ブランチごとにこの端末に覚える）、▣（PNG あり）、○（PNG なし）、●（保存していない変更）。
 - 「保存して次へ」（Ctrl+Enter）、「保存」（Ctrl+S）、「前へ」（Ctrl+Shift+Enter）、「保存せず次へ」。絞り込んでいるときは、絞り込んだ中で次へ進む。保存していない変更があるまま移ろうとすると確かめる。
-- 保存では、図のコードが変わっていればその ```` ```mermaid ```` の中だけを書き換え、PNG（画質は等倍、テーマは default）を書く。PNG の場所は、図の閉じの後の最初の行が `![...](...png)` ならそこ。無ければ `<.md のフォルダー>/images/<.md の名前>-<番号>.png` に作り、図の下に画像の行を足す（kusakari-sequence スキルの名前の付け方と同じ）。改行コード・BOM はそのまま残す。commit はしない。
-- 開いた後に `.md` が変わっていたら（ブランチの切り替えなど）、保存を断る。「↻ 読み直す」で一覧と今の図を読み直してから保存する。ウィンドウに戻ってきたときにブランチが変わっていれば、編集中でなければ自動で読み直す。最後に開いた図はこの端末に覚え、次に開いたときにその図を開く。保存していない変更があるままウィンドウを閉じようとすると確かめる。
+- 保存では、図のコードが変わっていればその ```` ```mermaid ```` の中だけを書き換え、PNG（画質は等倍、テーマは default）を書く。PNG の場所は、図の閉じの後の最初の行が `![...](...png)` ならそこ。無ければ `.mermaid-snap.json` の `png`（既定は `<.md のフォルダー>/images/<.md の名前>-<番号>.png`。kusakari-sequence スキルの名前の付け方と同じ）に作り、図の下に画像の行を足す。改行コード・BOM はそのまま残す。commit はしない。
+- 開いた後に `.md` が変わっていたら（ブランチの切り替えなど）、保存を断る。「↻ 読み直す」で一覧と今の図を読み直してから保存する。ウィンドウに戻ってきたときにブランチが変わっていれば、編集中でなければ自動で読み直す。最後に開いた図はフォルダーごとにこの端末に覚え、次に開いたときにその図を開く（無ければ `skipFirst` 以外の最初の図）。「この回で保存した」印（✓）は、フォルダーとブランチごとに覚える。保存していない変更があるままウィンドウを閉じようとすると確かめる。
 - PNG には、元のコード（`mermaid-snap-source`、`mermaid-snap snap --extract` で取り出せる）と、手で直した線・位置・中央ぞろえ（`mermaid-snap-layout`、`{ theme, layout }` の JSON）を iTXt で入れる。次に開いたとき、PNG のコードと `.md` のコードが同じなら、手直しを戻す。違えば戻さず、上に知らせを出す。
 - 手直しは今までどおりコードと結び付いているので、コードを変えると手直しは消える。コードを固めて保存してから手直しをし、もう一度保存する。
 
@@ -63,7 +67,7 @@ mermaid-snap.exe [リポジトリのフォルダー]
 - 「全体表示」は、表示欄の幅に入る大きさ（元の大きさより大きくはしない）を、SVG の幅に px で入れる（`applyZoom`）。Mermaid の `width="100%"` のままにすると、包む `#out`（`margin: auto`）と互いの幅を待って決まらず、ブラウザーの既定の 300px になる。表示欄の大きさが変わったら ResizeObserver で合わせ直す。
 - CLI（`mermaid-snap snap`）はコードだけから描くので、手で描いた線は入らない。手で描いた PNG は、エディターの「PNG保存」で作る。
 - 「PNG保存」「SVG保存」は、保存先を選ぶ画面を出す（Rust の `save_file`）。「PNGをコピー」でクリップボードに書けないときは、PNG を画面に出して右クリックでコピーしてもらう。
-- フォルダーを選ぶ画面で「キャンセル」すると、図だけを編集する画面になる。そのときはコードと設定（`theme`・`scale`・`transparent`・`smooth`・`codeOpen`）をこの端末（`mermaid-snap:v1`）に覚える。
+- フォルダーを開いていない間の、図だけを編集する画面では、コードと設定（`theme`・`scale`・`transparent`・`smooth`・`codeOpen`）をこの端末（`mermaid-snap:v1`）に覚える。
 
 ## コマンド
 

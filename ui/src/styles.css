@@ -67,6 +67,16 @@ kbd { font-size: 11px; opacity: .75; margin-left: 4px; }
 .item .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mark.saved { color: var(--ok); } .mark.png { color: var(--muted); } .mark.none { color: var(--line); } .mark.dirty { color: var(--warn); }
 
+.side-empty { padding: 16px 12px; color: var(--muted); display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.side-empty p { margin: 0; font-size: 12px; }
+/* フォルダーをドロップしようとしている間の案内 */
+.wb.dropping .wb-main { outline: 3px dashed var(--accent); outline-offset: -6px; }
+.drop-hint {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 30; pointer-events: none;
+  background: var(--accent); color: var(--accent-fg); padding: 12px 20px; border-radius: 8px; font-weight: 600;
+  box-shadow: 0 8px 24px rgba(0,0,0,.25);
+}
+
 .wb-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .notice { padding: 6px 12px; font-size: 12px; background: #fff4e0; color: #6b4300; border-bottom: 1px solid var(--line); }
 

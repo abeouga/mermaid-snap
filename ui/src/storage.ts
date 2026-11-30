@@ -2,10 +2,11 @@
 export const KEYS = {
   /** 図だけを編集する画面のコードと設定 */
   editor: "mermaid-snap:v1",
-  /** ワークベンチで、この回（ブランチごと）に保存した図 */
-  done: "mermaid-snap:workbench:done:v1",
-  /** ワークベンチで最後に開いた図 */
-  last: "mermaid-snap:workbench:last:v1",
+  /** ワークベンチで、この回に保存した図（フォルダーとブランチごと。キーは「フォルダー
+ブランチ」） */
+  done: "mermaid-snap:workbench:done:v2",
+  /** ワークベンチで最後に開いた図（フォルダーごと） */
+  last: "mermaid-snap:workbench:last:v2",
   /** ワークベンチの一覧を折りたたんでいるか */
   sideClosed: "mermaid-snap:workbench:side-closed:v1",
 } as const;

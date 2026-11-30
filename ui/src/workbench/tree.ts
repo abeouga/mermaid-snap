@@ -17,7 +17,13 @@ interface DirNode {
 }
 
 export const baseName = (file: string) => file.split("/").pop()!.replace(/\.md$/i, "");
-export const topDir = (file: string) => (file.includes("/") ? file.split("/")[0] : "（ルート）");
+/** file が、フォルダー dirs のどれかの中にあるか（.mermaid-snap.json の skipFirst に使う） */
+export function isUnder(file: string, dirs: string[]): boolean {
+  return dirs.some((d) => {
+    const dir = d.replace(/\\/g, "/").replace(/^\.?\/+|\/+$/g, "");
+    return !!dir && file.startsWith(dir + "/");
+  });
+}
 
 export function filterPages(pages: PageSummary[], query: string): PageSummary[] {
   const q = query.trim().toLowerCase();

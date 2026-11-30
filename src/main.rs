@@ -1,5 +1,5 @@
 //! Mermaid Snap
-//!   mermaid-snap [リポジトリのフォルダー]   ワークベンチを開く
+//!   mermaid-snap [フォルダー]             ワークベンチを開く（フォルダーは省ける）
 //!   mermaid-snap snap <出力> [入力] ...    CLI で SVG・PNG を書き出す
 //!
 //! CLI を PowerShell や cmd から呼んだときに、終わるのを待って終了コードを受け取れるよう、
@@ -7,6 +7,8 @@
 //! app.manifest の consoleAllocationPolicy と、hide_own_console に任せる。
 
 mod embed;
+mod folder;
+mod folder_config;
 mod markdown;
 mod snap;
 mod workbench;
